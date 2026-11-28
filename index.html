@@ -290,24 +290,24 @@ function ambientStart() {
 function ambientStop() { if (Snd.ambNode) { try { Snd.ambNode.s.stop(); } catch (e) { } Snd.ambNode = null; } }
 function setSfxVol(v) { Snd.sfxVol = v; if (Snd.ambNode) Snd.ambNode.g.gain.value = v * 0.3; }
 const pick = a => a[ri(a.length)];
-function play(buf, vol) {
+function play(buf, vol, rate) {
   if (!Snd.ready || !buf || Snd.active >= 14) return;
-  const s = Snd.ctx.createBufferSource(); s.buffer = buf; s.playbackRate.value = 0.9 + Math.random() * 0.2;
+  const s = Snd.ctx.createBufferSource(); s.buffer = buf; s.playbackRate.value = (0.9 + Math.random() * 0.2) * (rate || 1);
   const g = Snd.ctx.createGain(); g.gain.value = vol * Snd.sfxVol; s.connect(g); g.connect(Snd.master);
   Snd.active++; s.onended = () => { Snd.active--; }; s.start();
 }
 const later = (ms, f) => setTimeout(f, ms);
 const SFX = {
   jump() { play(pick(Snd.B.fart || []), 0.95); },
-  swing() { play(Snd.B.swing && Snd.B.swing[0], 0.4); },
+  swing() { play(Snd.B.swing && Snd.B.swing[0], 0.4 * store.get('swingVol', 0.35)); },
   hit(killed, depth, onPlayer) {
-    const B = Snd.B; if (!Snd.ready) return;
-    if (onPlayer) play(pick(B.hurt), 1); else { play(pick(B.dolphin), 0.9); play(pick(B.flesh), 0.55); }
-    later(35, () => play(pick(B.splash), 0.55));
-    if (depth >= 3 || killed) later(20, () => play(pick(B.bone), 0.85));
-    if (killed) { later(60, () => play(pick(B.boom), 0.75)); later(120, () => play(pick(B.death), 0.7)); }
-    else if (onPlayer) later(70, () => play(pick(B.grunt), 0.8));
-    later(250, () => play(B.glug[0], 0.35));
+    const B = Snd.B; if (!Snd.ready) return; const R = onPlayer ? 1 : (window.HITRATE || 1);
+    if (onPlayer) play(pick(B.hurt), 1, R); else { play(pick(B.dolphin), 0.9, R); play(pick(B.flesh), 0.55, R); }
+    later(35, () => play(pick(B.splash), 0.55, R));
+    if (depth >= 3 || killed) later(20, () => play(pick(B.bone), 0.85, R));
+    if (killed) { later(60, () => play(pick(B.boom), 0.75, R)); later(120, () => play(pick(B.death), 0.7, R)); }
+    else if (onPlayer) later(70, () => play(pick(B.grunt), 0.8, R));
+    later(250, () => play(B.glug[0], 0.35, R));
   },
   shot() { const B = Snd.B; if (!Snd.ready) return; play(pick(B.shot), 0.85); },
   explode() { const B = Snd.B; if (!Snd.ready) return; play(pick(B.blast), 1); later(80, () => play(pick(B.splash), 0.8)); later(120, () => play(pick(B.bone), 0.8)); later(260, () => play(pick(B.splash), 0.6)); },
@@ -1223,7 +1223,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v98';
+const VERSION = 'v99';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1355,6 +1355,7 @@ function askLines() {
 function askSound() {
   openPanel('Bruitages', b => {
     b.appendChild(slider('Volume bruitages', Snd.sfxVol, v => { setSfxVol(v); store.set('sfxVol', v); }));
+    b.appendChild(slider('Volume swing / frottement', store.get('swingVol', 0.35), v => { store.set('swingVol', v); }));
     b.appendChild(btn(store.get('myhit', true) ? 'Mon son d\'attaque (mp3) : ACTIF (toucher pour couper)' : 'Mon son d\'attaque (mp3) : coupe (toucher pour activer)', () => { store.set('myhit', !store.get('myhit', true)); closePanel(); askSound(); }));
     b.appendChild(btn('Combo : le son accelere a chaque coup enchaine, retombe apres 1 s. Vitesse max : x' + store.get('rateMax', 3) + ' (changer)', () => { const v = [1.5, 2, 3, 4, 6]; const c = store.get('rateMax', 3); store.set('rateMax', v.find(z => z > c) || v[0]); closePanel(); askSound(); }));
     b.appendChild(btn('Importer un autre son d\'attaque (mp3/ogg)', () => pickFile('audio/*', async f => { try { sndInit(); { const ab = await f.arrayBuffer(); RAWC.my = b64ab(ab); myHitBuf = await Snd.ctx.decodeAudioData(ab); } toast('Son d\'attaque remplace'); closePanel(); } catch (e) { toast('Audio illisible'); } })));
@@ -1412,7 +1413,7 @@ function playMyHit() {
 { const oh2 = SFX.hit; SFX.hit = function (k, d, p) { if (store.get('hitOff', false)) return; if (!p) playMyHit(); oh2(k, d, p); }; }
 var RAWC = {}; function b64ab(ab) { const u = new Uint8Array(ab); let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s); }
 function pickCustom(kind) { sndInit(); pickFile('audio/*', async f => { try { const ab = await f.arrayBuffer(); RAWC[kind] = b64ab(ab); const buf = await Snd.ctx.decodeAudioData(ab); if (kind === 'hit') Snd.customHit = buf; else Snd.customJump = buf; closePanel(); } catch (e) { toast('Audio illisible'); } }); }
-{ const oh = SFX.hit, oj = SFX.jump; SFX.hit = function (k, d, p) { if (Snd.customHit && !p) { play(Snd.customHit, 1); return; } oh(k, d, p); }; SFX.jump = function () { if (Snd.customJump) { play(Snd.customJump, 1); return; } oj(); }; }
+{ const oh = SFX.hit, oj = SFX.jump; SFX.hit = function (k, d, p) { if (Snd.customHit && !p) { play(Snd.customHit, 1, window.HITRATE); return; } oh(k, d, p); }; SFX.jump = function () { if (Snd.customJump) { play(Snd.customJump, 1); return; } oj(); }; }
 /* video */
 const vid = document.getElementById('vid');
 function setVideo(id) {
@@ -1763,7 +1764,7 @@ function gooSnd(kind) {
   try {
     const ctx = Snd.ctx || (GOO.ac = GOO.ac || new (window.AudioContext || window.webkitAudioContext)()); if (ctx.state === 'suspended') ctx.resume();
     const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime; o.connect(g); g.connect(Snd.master || ctx.destination);
-    if (kind === 'hit') { o.type = 'triangle'; o.frequency.setValueAtTime(420, t); o.frequency.exponentialRampToValueAtTime(110, t + 0.12); g.gain.setValueAtTime(0.35 * Snd.sfxVol / 0.35, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.15); o.start(t); o.stop(t + 0.16); }
+    if (kind === 'hit') { const hr = window.HITRATE || 1; o.type = 'triangle'; o.frequency.setValueAtTime(420 * hr, t); o.frequency.exponentialRampToValueAtTime(110 * hr, t + 0.12); g.gain.setValueAtTime(0.35 * Snd.sfxVol / 0.35, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.15); o.start(t); o.stop(t + 0.16); }
     else if (kind === 'water') { gooNoise(1800 + Math.random() * 900, 900 + Math.random() * 500, 0.22, 0.5, 1.2); try { o.disconnect(); } catch (e) { } return; }
     else if (kind === 'splash' && typeof realSplash === 'function' && realSplash(0.9)) { try { o.disconnect(); } catch (e) { } return; }
     else if (kind === 'splash') { gooNoise(1400, 300, 0.25, 0.7, 0.8); gooNoise(300, 90, 0.18, 0.6, 2); try { o.disconnect(); } catch (e) { } return; }
@@ -2435,17 +2436,22 @@ const frenMode = () => store.get('frenMode', 1);   // 0 aucun, 1 doux, 2 fort
 {
   const pmh = playMyHit;
   // v93 : son d'attaque = exactement celui d'avant v89 (pitch par cadence, sans reverb ni volume modifie); la jauge ne sert que pour les effets visuels / bots
-  // v97 : pitch par cadence: depart = son normal; chaque coup monte (+0,07), le pitch redescend en continu (0,35/s) donc plus on ralentit, plus ca redescend; max = +1 octave (x2)
+  // v99 : pitch par cadence sur le son d'IMPACT (coup qui touche): chaque impact monte (+0,07), redescend en continu (0,35/s), max = +1 octave; s'applique a toutes les couches de l'impact
   let pv = 0, pt = 0;
-  playMyHit = function () {
-    FREN.v = Math.min(1, FREN.v + 0.075);
+  window.HITRATE = 1;
+  const rmx = () => Math.max(1.1, store.get('rateMax', 3));
+  window.impactTick = function () {
     const now = performance.now(), gap = Math.max(0, now - pt) / 1000; pt = now;
     pv = Math.max(0, pv - gap * 0.35); pv = Math.min(1, pv + 0.07);
-    const e = pv * pv * (3 - 2 * pv), rm = Math.max(1.1, store.get('rateMax', 3)); playMyHit.combo = e * 100 * Math.min(1, 1 / (rm - 1)); playMyHit.last = now;
+    const e = pv * pv * (3 - 2 * pv); window.HITRATE = 1 + e; playMyHit.combo = e * 100 * Math.min(1, 1 / (rmx() - 1)); playMyHit.last = now;
+  };
+  playMyHit = function () {
+    FREN.v = Math.min(1, FREN.v + 0.075);
     const r = pmh.apply(this, arguments);
     try { if (myHitSrc && Snd.ctx) { const pr = myHitSrc.playbackRate, t = Snd.ctx.currentTime, v = pr.value; pr.cancelScheduledValues(t); pr.setValueAtTime(v, t); pr.linearRampToValueAtTime(1, t + pv / 0.35 + 0.1); } } catch (x) { }
     return r;
   };
+  const sh = SFX.hit; SFX.hit = function (k, d, p) { try { if (!p && !store.get('hitOff', false)) impactTick(); else window.HITRATE = 1; } catch (e) { } return sh.apply(this, arguments); };
   const gv = Snd.sfxVol; void gv;
   const oUpd = Game.prototype.update; FREN.k0 = 0; FREN.ks = 0;
   Game.prototype.update = function (dt) { FREN.v = Math.max(0, FREN.v - dt * 0.5); if (FREN.v === 0) FREN.ks = 0; try { frenFx(dt); } catch (e) { window.__fenErr = e; } const r = oUpd.call(this, dt); const k = this.kills || 0; if (k > FREN.k0) { for (let i = FREN.k0; i < k && i < FREN.k0 + 3; i++) { try { frenImpact(); if (FREN.v >= 0.4) frenReward(); } catch (e) { window.__fenErr = e; } } } try { frenTunnel(dt); } catch (e) { window.__fenErr = e; } FREN.k0 = k; return r; };
