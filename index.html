@@ -1254,7 +1254,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v116';
+const VERSION = 'v117';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1628,7 +1628,7 @@ function frame0(now) {
   game.left = pressed[LEFT]; game.right = pressed[RIGHT]; game.up = pressed[UP]; game.down = pressed[DOWN]; game.jump = pressed[JUMP]; game.attack = pressed[ATTACK];
   if (!title && !paused && W >= H) game.update(dt);
   const c = ctx; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
-  { let tg = game.streak >= 10 && !game.gameOver ? Math.min(0.6, (game.streak - 9) / 30) : 0; if (typeof RB !== 'undefined' && RB.on && !game.gameOver) tg = 0.6; RAGEV += (tg - RAGEV) * Math.min(1, dt * (tg < RAGEV ? 7 : 1.5)); if (RAGEV < 0.01 && tg === 0) RAGEV = 0;
+  { let tg = (game.rageS || 0) >= 10 && !game.gameOver ? Math.min(0.6, (game.rageS - 9) / 30) : 0; if (typeof RB !== 'undefined' && RB.on && !game.gameOver) tg = 0.6; RAGEV += (tg - RAGEV) * Math.min(1, dt * (tg < RAGEV ? 7 : 1.5)); if (RAGEV < 0.01 && tg === 0) RAGEV = 0;
     if (RAGEV > 0.35 && !RAGE_BLOOD) { RAGE_BLOOD = true; RAGE_PREV = BLOOD_HEX; setBloodColor('#ff6a00'); } else if (RAGEV < 0.15 && RAGE_BLOOD) { RAGE_BLOOD = false; setBloodColor(RAGE_PREV || '#c4001a'); } }
   const zm = store.get('zoom', 0.8); TOPX = VIEW_H * (1 / zm - 1) + 10; const s0 = H / VIEW_H, s = s0 * zm, viewW = W / s, camX = game.player.x - viewW / 2, oy = H - VIEW_H * s;
   if (doom) drawDoom(c, W, H, camX, viewW, zm); else { c.save(); c.translate(0, oy); c.scale(s, s); c.translate(-camX, 0); drawWorld(c, game, camX, viewW); c.restore(); drawHud(c, game, W, H, s0); }
@@ -3046,6 +3046,19 @@ function hitDG() { if (!HDG || HDG.context !== Snd.ctx) { HDG = Snd.ctx.createGa
 (function () {
   const sh = SFX.hit; SFX.hit = function (k, d, p) { try { if (!p && typeof game !== 'undefined' && game.player) { HIT_ANCHOR.x = game.player.x; if (HDG) { HDG.gain.cancelScheduledValues(0); HDG.gain.value = 1; } } } catch (e) { } return sh.apply(this, arguments); };
   const u = Game.prototype.update; Game.prototype.update = function (dt) { const r = u.apply(this, arguments); try { if (HDG && this.player && performance.now() - (playMyHit.last || 0) < 900) { const dx = Math.abs(this.player.x - HIT_ANCHOR.x), f = Math.max(0.03, Math.min(1, 1 - (dx - 50) / 220)); HDG.gain.setTargetAtTime(f * f, Snd.ctx.currentTime, 0.04); } } catch (e) { } return r; };
+})();
+
+// v117 : la teinte de rage monte avec la serie de kills et redescend vers 0 quand plus personne n'est tue (3 s sans kill, puis -3 par seconde)
+(function () {
+  const u = Game.prototype.update; let lk = -1, lt = 0;
+  Game.prototype.update = function (dt) {
+    const r = u.apply(this, arguments);
+    try { const k = this.kills | 0; if (k < lk || lk < 0) { lk = k; this.rageS = this.streak || 0; lt = 0; }
+      if (k !== lk) { this.rageS = Math.min(this.streak || 0, (this.rageS || 0) + (k - lk)); lk = k; lt = 0; }
+      else { lt += dt; if (lt > 3) this.rageS = Math.max(0, (this.rageS || 0) - 3 * dt); }
+      if ((this.streak || 0) === 0 && lt > 0) this.rageS = Math.min(this.rageS || 0, 0) ; } catch (e) { }
+    return r;
+  };
 })();
 
 
