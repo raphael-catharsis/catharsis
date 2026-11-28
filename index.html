@@ -1223,7 +1223,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v94';
+const VERSION = 'v95';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1717,7 +1717,7 @@ function openCutout(src) {
 /* boutons URINE / EXCREMENT : geres au niveau de la fenetre, par doigt (multi-touch fiable : avancer + urine/caca en meme temps) */
 addEventListener('pointerdown', e => {
   if (paused || title) return;
-  for (const [id, fd, fu] of [['peeBtn', '__peeDown', '__peeUp'], ['brBtn', '__pooDown', '__pooUp']]) { const el = document.getElementById(id); if (!el || el.style.display === 'none') continue; const r = el.getBoundingClientRect(); if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) { btnPtr.set(e.pointerId, fu); e.stopPropagation(); e.preventDefault(); try { window[fd](); } catch (z) { } return; } }
+  for (const [id, fd, fu] of [['peeBtn', '__peeDown', '__peeUp'], ['brBtn', '__pooDown', '__pooUp'], ['spBtn', '__spDown', '__spUp']]) { const el = document.getElementById(id); if (!el || el.style.display === 'none') continue; const r = el.getBoundingClientRect(); if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) { btnPtr.set(e.pointerId, fu); e.stopPropagation(); e.preventDefault(); try { window[fd](); } catch (z) { } return; } }
 }, true);
 const btnUp = e => { if (btnPtr.has(e.pointerId)) { const fu = btnPtr.get(e.pointerId); btnPtr.delete(e.pointerId); e.stopPropagation(); try { window[fu](); } catch (z) { } } };
 addEventListener('pointerup', btnUp, true); addEventListener('pointercancel', btnUp, true);
@@ -2551,6 +2551,47 @@ function frenTunnel(dt) {
   if (tunP.length > want) tunP.length = want;
   for (const p of tunP) { p.d -= dt * diag * p.v * (0.6 + k); p.a += dt * 0.5; if (p.d < r0 * 0.6) { p.d = diag * (0.95 + Math.random() * 0.2); p.a = Math.random() * 6.283; } if (p.d > r0 * 0.7) { g.fillStyle = Math.random() < 0.15 ? 'rgba(255,255,255,0.55)' : 'rgba(150,10,20,0.6)'; g.beginPath(); g.arc(W / 2 + Math.cos(p.a) * p.d, H / 2 + Math.sin(p.a) * p.d * 0.75, p.s, 0, 7); g.fill(); } }
 }
+
+// ---- v95 : bouton SPECIAL tactile + furie => excrements LIQUIDES (permanents) ----
+const LIQ_T = 0.2;   // seuil de furie (RAGEV) pour que les excrements deviennent liquides
+{
+  const og = gooShoot;
+  gooShoot = function (g, type, jet, pw) {
+    if (type === 'b' && !jet && typeof RAGEV !== 'undefined' && RAGEV > LIQ_T) { try { liqBurst(g, Math.min(1, (RAGEV - LIQ_T) / 0.4), pw || 1, 1); return; } catch (e) { } }
+    return og(g, type, jet, pw);
+  };
+}
+function liqBurst(g, k, pw, mult) {
+  gooInit(g); const p = g.player, d = p.facing || 1, n = Math.round((10 + 14 * k) * mult * (0.6 + 0.6 * pw) * (typeof PERF !== 'undefined' ? Math.max(0.5, PERF.q) : 1));
+  for (let i = 0; i < n && g.goo.length < 700; i++) g.goo.push({ x: p.x + d * 14, y: p.y, z: (p.z || 0) + 46 + Math.random() * 8, vx: d * (200 + Math.random() * 420) * (0.6 + 0.6 * pw), vz: 60 + Math.random() * 220, type: 'b', jet: true, liq: true, sz: 1, vy: (Math.random() - 0.5) * (50 + 110 * k) });
+  gooSnd('water'); if (k > 0.5 && Math.random() < 0.5) gooSnd('splash');
+}
+// gouttes liquides: elles s'etalent en flaque plus large que les gouttes d'urine (stain en plus a l'atterrissage)
+{
+  const gu = gooUpdate;
+  gooUpdate = function (g, dt) {
+    const before = g.goo ? g.goo.filter(o => o.liq && o.z > 0) : [];
+    const r = gu.apply(this, arguments);
+    try { const now = performance.now() / 1000; for (const o of before) if (o.z <= 0 && Math.random() < 0.5) g.stains.push({ x: o.x + (Math.random() - 0.5) * 10, y: o.y + (Math.random() - 0.5) * 6, r: 6 + Math.random() * 6, type: 'b', t: now }); } catch (e) { }
+    return r;
+  };
+}
+function spPress() { spPress.t = performance.now(); }
+function spRelease() {
+  const held = performance.now() - (spPress.t || 0); if (title || paused || game.gameOver) return;
+  if (held > 450) { doSpecial('pee'); return; }
+  const rage = typeof RAGEV !== 'undefined' && RAGEV > LIQ_T;
+  if (rage) { const tk = game.tokens || 0; if (SP.cd > 0) { toast('Recharge...'); return; } if (tk < SP.COST.poo) { toast(SP.COST.poo + ' tokens pour cette attaque (tu as ' + tk + ')'); return; } doSpecial('poo'); liqBurst(game, 1, 1.4, 3); game.notice = 'FURIE : EXCREMENT LIQUIDE !'; game.noticeT = 1.4; }
+  else doSpecial('poo');
+}
+window.__spDown = spPress; window.__spUp = spRelease;
+(function () {
+  const b = document.createElement('button'); b.id = 'spBtn'; b.textContent = 'SPÉCIAL';
+  b.style.cssText = 'position:fixed;right:calc(2.6vw + 102px);top:39%;z-index:5;width:92px;height:42px;font:bold 13px sans-serif;color:#fff;border:2px solid #fff;border-radius:12px;background:rgba(120,30,160,.9);touch-action:none;padding:0';
+  document.body.appendChild(b); b.addEventListener('contextmenu', e => e.preventDefault());
+  // souris / PC (les doigts passent par le gestionnaire de fenetre)
+  b.addEventListener('mousedown', e => { if (e.pointerType) return; });
+})();
 
 
 </script></body></html>
