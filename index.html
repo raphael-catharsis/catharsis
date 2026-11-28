@@ -1226,7 +1226,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v106';
+const VERSION = 'v107';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1983,6 +1983,7 @@ const HITMP3C = "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYzLjE3LjEwMAAAAAAAAAAAAAAA//v
 
 // ---- v59 : coop en ligne 2 joueurs (PeerJS Cloud gratuit, code de 4 lettres). L'hote simule tout, l'invite envoie ses touches et affiche l'etat recu. ----
 const NET = { role: null, on: false, peer: null, conn: null, nid: 0, rin: {}, pooQ: [], out: [], sfxq: [], hc: new Map(), lc: new Map(), map: new Map(), acc: 0, sacc: 0, g2: 1, g3: 1, lsp: '', lst: '', off: undefined, code: '', slots: [], pend: 0 };
+const PEER_OPTS = { config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:global.stun.twilio.com:3478' }], sdpSemantics: 'unified-plan' } };   // v107 : STUN seulement (le TURN par defaut de PeerJS est mort: DNS introuvable)
 const NET_MAX = 3;   // v106 : jusqu'a 3 invites + l'hote = 4 joueurs
 function netToURL(img, mx, type, q) { try { if (!img) return null; const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height; if (!w || !h) return null; const k = Math.min(1, mx / Math.max(w, h)), cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k)); cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); return cv.toDataURL(type, q); } catch (e) { return null; } }
 function netLoad(u, cb) { if (!u) { cb(null); return; } const im = new Image(); im.onload = () => cb(im); im.onerror = () => cb(null); im.src = u; }
@@ -1996,7 +1997,7 @@ function netSendSkin(c) { netBig({ t: 'skin', u: netToURL(R.playerImg, 160, 'ima
 function netSendLook(s) { if (NET.role !== 'host') return; if (s) s.lk = { b: R.bgImg, g: R.groundImg, e: R.enemyImg }; netBig({ t: 'look', ver: VERSION, cfg: { gc: { y: GC.y, b: GC.b, v: GC.v }, bh: BLOOD_HEX, persp: R.persp, classic: R.classic }, gc: R.groundCover ? 1 : 0, b: netToURL(R.bgImg, 800, 'image/jpeg', 0.6), g: netToURL(R.groundImg, 400, 'image/jpeg', 0.6), e: netToURL(R.enemyImg, 160, 'image/png') }, s && s.c); }
 function netCode() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let s = ''; for (let i = 0; i < 4; i++) s += A[Math.floor(Math.random() * A.length)]; return s; }
 function netMsg(t) { const e = document.getElementById('netMsg'); if (e) e.textContent = t; const b = document.getElementById('netBtn'); if (b) b.textContent = NET.on ? (NET.role === 'host' ? 'ONLINE: ' + (NET.slots.length + 1) + ' JOUEURS' : 'ONLINE: CONNECTE') : (NET.code && NET.role === 'host' ? (NET.code === 'LOBBY' ? 'ONLINE: EN ATTENTE' : 'ONLINE: CODE ' + NET.code) : 'ONLINE'); }
-function netClose() { try { if (NET.conn) NET.conn.close(); } catch (e) { } for (const k of NET.slots) { try { k.c.close(); } catch (e) { } } NET.slots = []; NET.pend = 0; try { if (NET.peer) NET.peer.destroy(); } catch (e) { } NET.conn = null; NET.peer = null; NET.on = false; NET.role = null; NET.code = ''; }
+function netClose() { if (NET.probeT) { clearInterval(NET.probeT); NET.probeT = null; } NET.probing = false; try { if (NET.conn) NET.conn.close(); } catch (e) { } for (const k of NET.slots) { try { k.c.close(); } catch (e) { } } NET.slots = []; NET.pend = 0; try { if (NET.peer) NET.peer.destroy(); } catch (e) { } NET.conn = null; NET.peer = null; NET.on = false; NET.role = null; NET.code = ''; }
 function netLost(slot) {
   if (!NET.on && !NET.role) return; const was = NET.role;
   if (was === 'host') {
@@ -2014,14 +2015,14 @@ function netAccept(c) {
   if (NET.slots.length + NET.pend >= NET_MAX) { full(); return; }
   NET.pend++; let counted = true, started = false; const un = () => { if (counted) { counted = false; NET.pend--; } }; setTimeout(un, 20000);
   const s = netSlot(c);
-  c.on('open', () => { un(); if (NET.slots.length >= NET_MAX) { try { c.send(JSON.stringify({ t: 'full' })); } catch (e) { } setTimeout(() => { try { c.close(); } catch (e) { } }, 400); return; } started = true; netStartHost(s); });
-  c.on('data', m => netData(m, s)); c.on('close', () => { un(); if (started) netLost(s); }); c.on('error', () => { un(); if (started) netLost(s); });
+  c.on('data', m => { if (!started) { un(); if (NET.slots.length >= NET_MAX) { try { c.send(JSON.stringify({ t: 'full' })); } catch (e) { } setTimeout(() => { try { c.close(); } catch (e) { } }, 400); return; } started = true; netStartHost(s); } netData(m, s); });   // le joueur n'existe qu'au premier message (hello): les sondes de lobby ne comptent pas
+  c.on('open', () => { }); c.on('close', () => { un(); if (started) netLost(s); }); c.on('error', () => { un(); if (started) netLost(s); });
 }
 function netHost() {
   netClose(); netMsg('Connexion au serveur...');
   const tryId = () => {
-    const code = netCode(), p = new Peer('catharsis-' + code); NET.peer = p;
-    p.on('open', () => { NET.code = code; NET.role = 'host'; netMsg('Code : ' + code + '\nDis-le à ton ami : il appuie sur REJOINDRE et tape ce code. Reste sur cette page.'); });
+    const code = netCode(), p = new Peer('catharsis-' + code, PEER_OPTS); NET.peer = p;
+    p.on('disconnected', () => { try { if (!p.destroyed) p.reconnect(); } catch (e) { } }); p.on('open', () => { NET.code = code; NET.role = 'host'; netMsg('Code : ' + code + '\nDis-le à ton ami : il appuie sur REJOINDRE et tape ce code. Reste sur cette page.'); });
     p.on('error', e => { if (e.type === 'unavailable-id') { try { p.destroy(); } catch (_) { } tryId(); } else netMsg('Erreur réseau (' + e.type + '). Vérifie la connexion et réessaie.'); });
     p.on('connection', netAccept);
   };
@@ -2038,7 +2039,7 @@ function netJoin(code) {
 }
 function netJoinId(id, fail, auto) {
   netClose(); netMsg(auto ? 'Une partie existe, connexion...' : 'Connexion au serveur...'); let done = false, failed = false; const ko = w => { if (done || failed) return; failed = true; clearTimeout(NET.jto); try { netClose(); } catch (e) { } fail(w); };
-  const p = new Peer(); NET.peer = p; NET.fullCb = () => { done = false; ko('full'); };
+  const p = new Peer(undefined, PEER_OPTS); NET.peer = p; NET.fullCb = () => { done = false; ko('full'); };
   p.on('error', e => { ko(e.type === 'peer-unavailable' ? 'gone' : e.type); });
   p.on('open', () => {
     netMsg(auto ? 'Une partie existe, connexion...' : 'Serveur OK, recherche de la partie...');
@@ -2049,13 +2050,28 @@ function netJoinId(id, fail, auto) {
   });
 }
 // v100 : partie en ligne sans code. Essaie de devenir hote de "catharsis-lobby-N"; si l'identifiant existe deja, rejoint cette partie; si elle est pleine, passe au lobby suivant (max 3).
+// v107 : surveillance d'un hote seul : se reconnecte au serveur de signalisation s'il l'a perdu, et un hote de lobby N>1 cherche les lobbies plus bas (un seul sens, pas d'interblocage)
+function netWatch() {
+  try { const p = NET.peer; if (p && p.disconnected && !p.destroyed) p.reconnect(); } catch (e) { }
+  if (window.__noProbe) return;
+  if (NET.role !== 'host' || NET.slots.length || NET.code !== 'LOBBY' || !(NET.lobbyI > 1) || NET.probing) return;
+  NET.probing = true; const me = NET.lobbyI; let j = 0;
+  const next = () => {
+    if (++j >= me) { NET.probing = false; return; }
+    let fin = false; const q = new Peer(undefined, PEER_OPTS);
+    const end = ok => { if (fin) return; fin = true; try { q.destroy(); } catch (e) { } if (!ok) { next(); return; } NET.probing = false; if (NET.role === 'host' && !NET.slots.length && NET.lobbyI === me) netJoinId('catharsis-lobby-' + j, () => netAuto(me, 0), true); };
+    q.on('error', () => end(false)); q.on('open', () => { const c = q.connect('catharsis-lobby-' + j, { reliable: true, serialization: 'raw' }); c.on('open', () => end(true)); c.on('error', () => end(false)); setTimeout(() => end(false), 7000); }); setTimeout(() => end(false), 12000);
+  };
+  next();
+}
 function netAuto(i, tries) {
   i = i || 1; tries = tries || 0; netClose(); netMsg('Recherche d\'une partie en ligne...'); const id = 'catharsis-lobby-' + i; let opened = false;
-  const p = new Peer(id); NET.peer = p;
-  p.on('open', () => { opened = true; NET.code = 'LOBBY'; NET.role = 'host'; netMsg('Aucune partie en cours: tu en as créé une.\nReste sur cette page: les autres joueurs qui appuient sur REJOINDRE UNE PARTIE te rejoignent automatiquement.'); });
+  const p = new Peer(id, PEER_OPTS); NET.peer = p; NET.lobbyI = i;
+  p.on('open', () => { opened = true; NET.code = 'LOBBY'; NET.role = 'host'; netMsg((i > 1 ? 'La partie ' + (i - 1) + ' ne répond pas (réseau mobile ? vérifie que tout le monde a la même version). ' : '') + 'Aucune partie libre à rejoindre: tu en as créé une (' + i + ').\nReste sur cette page: les autres joueurs qui appuient sur REJOINDRE UNE PARTIE te rejoignent automatiquement (jusqu\'à 4).'); if (!NET.probeT) NET.probeT = setInterval(netWatch, 9000); });
+  p.on('disconnected', () => { try { if (!p.destroyed) p.reconnect(); } catch (e) { } });
   p.on('error', e => {
     if (opened) { netMsg('Erreur réseau (' + e.type + ').'); return; }
-    if (e.type === 'unavailable-id') { try { p.destroy(); } catch (_) { } netJoinId(id, why => { if (why === 'gone' && tries < 2) netAuto(i, tries + 1); else if (i < 3) netAuto(i + 1, 0); else netMsg('Aucune partie libre pour le moment (' + why + ').\nRéessaie dans un instant.'); }, true); }
+    if (e.type === 'unavailable-id') { try { p.destroy(); } catch (_) { } netJoinId(id, why => { if ((why === 'gone' || why === 'timeout') && tries < (why === 'gone' ? 2 : 1)) netAuto(i, tries + 1); else if (i < 3) netAuto(i + 1, 0); else netMsg('Aucune partie libre pour le moment (' + why + ').\nRéessaie dans un instant.'); }, true); }
     else netMsg('Erreur réseau (' + e.type + '). Vérifie la connexion et réessaie.');
   });
   p.on('connection', netAccept);
@@ -2100,7 +2116,7 @@ function netRunP2(g, dt, upP, s) {
 }
 function netHostTick(g, dt) {
   if (!NET.on || NET.role !== 'host' || !NET.slots.length) return;
-  const ns = NET.slots.length; NET.acc += dt; if (NET.acc < (ns > 1 ? 0.066 : 0.05)) return; NET.acc = 0;
+  const ns = NET.slots.length; NET.acc += dt; if (NET.acc < (ns > 1 ? 0.045 : 0.033)) return; NET.acc = 0;
   const players = [g.player].concat(NET.slots.map(s => s.p)), rd = v => typeof v === 'number' ? Math.round(v * 10) / 10 : v;
   const nr = e => players.some(p => Math.abs(e.x - p.x) < 700), en = g.enemies.filter(nr), co = g.corpses.filter(nr).slice(-25);
   const sl = g.stains || [], sg = sl.length + ':' + (sl.length ? (sl[sl.length - 1].x | 0) + ',' + (sl[sl.length - 1].t | 0) : ''); let stJ = null;
@@ -2124,7 +2140,7 @@ function netGuestApply(g, m) {
   if (NET.off === undefined) NET.off = performance.now() / 1000 - m.clk; const off = NET.off;
   for (const o of m.e) {
     let f = NET.map.get(o.n); const isNew = !f; if (isNew) { f = new Fighter(0, 0, 1, false); f.nid = o.n; NET.map.set(o.n, f); }
-    if (o.L) { if (isNew) Object.assign(f, o.L); else { const { x, y, z, ...rest } = o.L; Object.assign(f, rest); f.tx = x; f.ty = y; f.tz = z; } }
+    if (o.L) { if (isNew) Object.assign(f, o.L); else { const { x, y, z, ...rest } = o.L; Object.assign(f, rest); if (f.tx === undefined) { f.tx = f.x; f.ty = f.y; f.tz = f.z; } if (x !== undefined) f.tx = x; if (y !== undefined) f.ty = y; if (z !== undefined) f.tz = z; } }
     if (o.H) { const H = JSON.parse(o.H); const fx = a => { for (const s of a) { if (s.t !== undefined) s.t += off; if (s.born !== undefined) s.born += off; } }; if (H.spots) fx(H.spots); if (H['spots+']) { fx(H['spots+']); H.spots = (f.spots || []).concat(H['spots+']); delete H['spots+']; } Object.assign(f, H); }
   }
   const me = NET.map.get(m.p2), host = NET.map.get(m.p1); if (me) g.player = me; if (host) { g.player2 = host; if (NET.skin) netSkinSet(host, NET.skin); }
@@ -2138,8 +2154,8 @@ function netGuestApply(g, m) {
   for (const [k, a, o] of (m.sx || [])) { try { NET.hitCtx = o === 'p1' ? 'peer' : null; if (k === '@goo') gooSnd(a[0]); else if (SFX[k]) SFX[k](...a); } catch (e) { } finally { NET.hitCtx = null; } }
 }
 function netGuestFrame(g, dt) {
-  g.time = (g.time || 0) + dt; g.updateChunks(dt); const k = Math.min(1, dt * 14);
-  for (const f of NET.map.values()) if (f.tx !== undefined) { if (Math.abs(f.tx - f.x) > 250) { f.x = f.tx; f.y = f.ty; f.z = f.tz; } else { f.x += (f.tx - f.x) * k; f.y += (f.ty - f.y) * k; f.z += (f.tz - f.z) * k; } }
+  g.time = (g.time || 0) + dt; g.updateChunks(dt); const k = 1 - Math.exp(-dt * 18);   // v107 : lissage independant de la frequence d'image; NaN corrige (delta sans y/z)
+  for (const f of NET.map.values()) if (f.tx !== undefined) { if (Math.abs(f.tx - f.x) > 250) { f.x = f.tx; f.y = f.ty; f.z = f.tz; } else { f.x += (f.tx - f.x) * k; f.y += (f.ty - f.y) * k; f.z += (f.tz - f.z) * k; } if (!isFinite(f.x) || !isFinite(f.y) || !isFinite(f.z)) { f.x = f.tx; f.y = f.ty; f.z = f.tz || 0; } }
   if (g.hurtFlash > 0) g.hurtFlash = Math.max(0, g.hurtFlash - dt * 2);
   netHitTick(); NET.sacc += dt; if (NET.sacc >= 0.05 && NET.conn && NET.conn.open) { NET.sacc = 0; try { NET.conn.send(JSON.stringify({ t: 'in', l: g.left, r: g.right, u: g.up, d: g.down, j: g.jump, a: g.attack, pee: !!GOO.held })); while (NET.out.length) NET.conn.send(JSON.stringify(NET.out.shift())); } catch (e) { } }
   const pb = document.getElementById('peeBar'); if (pb) pb.style.width = Math.round(GOO.gauge * 100) + '%'; const qb = document.getElementById('pooBar'); if (qb) qb.style.width = Math.round(GOO.poo * 100) + '%';
@@ -2506,12 +2522,12 @@ const frenMode = () => store.get('frenMode', 1);   // 0 aucun, 1 doux, 2 fort
   window.HITRATE = 1;
   const rmx = () => Math.max(1.1, store.get('rateMax', 3));
   // v106 reglages de la montee de pitch: base par coup, supplement a 60 kills, descente/s apres 1 s sans coup
-  const PITCH_BASE = 0.035, PITCH_KILLS = 0.03, PITCH_DECAY = 0.05, PITCH_HOLD = 15;   // le pitch reste en place; retour tres lent apres 15 s sans coup; remis a zero a la mort / nouvelle partie
+  const PITCH_BASE = 0.02, PITCH_KILLS = 0.07, PITCH_K0 = 8, PITCH_K1 = 35, PITCH_HOLD = 1.2;   // rafale: le pitch monte sans jamais redescendre entre deux coups; apres 1,2 s sans coup il revient au pitch de depart;   // le pitch reste en place; retour tres lent apres 15 s sans coup; remis a zero a la mort / nouvelle partie
   window.impactReset = () => { pv = 0; window.HITRATE = 1; };
   window.impactTick = function () {
     const now = performance.now(), gap = Math.max(0, now - pt) / 1000; pt = now;
     // v105 : chaque coup donne une montee AUDIBLE (lineaire, plus de lissage), maintenue 1 s, puis redescente douce (0.4/s) si on arrete de taper
-    const ex = Math.max(0, gap - PITCH_HOLD); pv = Math.max(0, pv - ex * PITCH_DECAY); pv = Math.min(1, pv + PITCH_BASE + PITCH_KILLS * Math.min(1, ((typeof game !== 'undefined' && game.kills) || 0) / 60));
+    if (gap > PITCH_HOLD) pv = 0; pv = Math.min(1, pv + PITCH_BASE + PITCH_KILLS * (() => { const x = Math.max(0, Math.min(1, (((typeof game !== 'undefined' && game.kills) || 0) - PITCH_K0) / (PITCH_K1 - PITCH_K0))); return x * x * (3 - 2 * x); })());
     const e = pv; window.HITRATE = 1 + e; playMyHit.combo = e * 100 * Math.min(1, 1 / (rmx() - 1)); playMyHit.last = now;
   };
   playMyHit = function () {
@@ -2627,8 +2643,8 @@ function frenTunnel(dt) {
 // v102 : son d'impact: a partir d'un certain pitch il sature (distorsion), plus haut encore il prend de la reverb
 let hfxIR = null; const hfxCurves = {};
 function hitFx(e) {
-  if (e < 0.68 || !Snd.ctx || !myHitG || !Snd.master) return; const c = Snd.ctx;
-  const dist = Math.min(1, (e - 0.68) / 0.25), wet = e > 0.9 ? Math.min(1, (e - 0.9) / 0.1) : 0;
+  if (e < 0.85 || !Snd.ctx || !myHitG || !Snd.master) return; const c = Snd.ctx;
+  const dist = Math.min(1, (e - 0.85) / 0.15), wet = e > 0.96 ? Math.min(1, (e - 0.96) / 0.04) : 0;
   const q = Math.round(dist * 4); if (!hfxCurves[q]) { const n = 1024, cu = new Float32Array(n), k = 4 + q * 22; for (let i = 0; i < n; i++) { const x = i * 2 / (n - 1) - 1; cu[i] = Math.tanh(k * x) / Math.tanh(k); } hfxCurves[q] = cu; }
   const ws = c.createWaveShaper(); ws.curve = hfxCurves[q]; ws.oversample = '2x'; const pre = c.createGain(); pre.gain.value = 1 + dist * 1.5; const post = c.createGain(); post.gain.value = 1 / (1 + dist * 1.2);
   try { myHitG.disconnect(); } catch (x) { return; }
