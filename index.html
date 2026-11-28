@@ -1122,7 +1122,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v63';
+const VERSION = 'v64';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1644,7 +1644,7 @@ addEventListener('pointerup', btnUp, true); addEventListener('pointercancel', bt
     b.addEventListener('pointerup', end); b.addEventListener('pointercancel', ev => { clearTimeout(timer); });
     b.addEventListener('contextmenu', ev => ev.preventDefault()); bar.appendChild(b);
   });
-  document.body.appendChild(bar);
+  bar.style.display = 'none'; document.body.appendChild(bar);   // v64 : boutons voix retires de l'ecran
 })();
 
 // mode marron / pipi : humour cartoon, aucun degat. Teinte les ennemis, marque le sol, les traces s'etalent.
