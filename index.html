@@ -677,7 +677,7 @@ function pI() { return R.playerImg || R.classic ? R.playerImg : (ckP = ckP || ck
 function eI() { return R.enemyImg || R.classic ? R.enemyImg : (ckE = ckE || ckr(48, 90, 8, '#ffe0e0', '#c09090')); }
 function bI() { return R.bgImg || R.classic ? R.bgImg : (ckB = ckB || ckr(800, 400, 400, '#7FB2E5', '#7FB2E5')); }
 function gI() { return R.groundImg || R.classic ? R.groundImg : (ckG = ckG || ckr(64, 64, 32, '#C9A66B', '#BF9C60')); }
-const R = { classic: false, weaponImg: null, weaponScale: 1, playerImg: null, enemyImg: null, bgImg: null, groundImg: null, transparentBg: false, SPRITE: 90 };
+const R = { persp: false, classic: false, weaponImg: null, weaponScale: 1, playerImg: null, enemyImg: null, bgImg: null, groundImg: null, transparentBg: false, SPRITE: 90 };
 const Q = 2; // resolution des sprites
 const spr = document.createElement('canvas'); spr.width = 220 * Q; spr.height = 150 * Q; const sc = spr.getContext('2d');
 const PX = 110, PY = 112; // pivot (pieds) dans le canevas sprite, en unites
@@ -1043,7 +1043,7 @@ function drawWorld(c, g, camX, viewW) {
     for (let y = GROUND_TOP; y < VIEW_H; y += 35) fr(c, camX, y, camX + viewW, y + 2);
     for (let x = Math.floor(camX / 80) * 80; x < camX + viewW; x += 80) fr(c, x, GROUND_TOP - 30, x + 2, VIEW_H);
   }
-  if (gI()) { try { drawGroundPersp(c, camX, viewW); } catch (e) { drawGroundImg(c, camX, viewW); } }
+  if (gI()) { if (R.persp) { try { drawGroundPersp(c, camX, viewW); } catch (e) { drawGroundImg(c, camX, viewW); } } else drawGroundImg(c, camX, viewW); }
   for (const s of g.splats) if (s.x > camX - 60 && s.x < camX + viewW + 60) drawSplat(c, s);
   if (typeof drawGooGround === 'function') drawGooGround(c, g, camX, viewW);
   for (const f of g.prints) if (f.x > camX - 20 && f.x < camX + viewW + 20) { c.fillStyle = f.col || th('#6A000C'); c.globalAlpha = Math.max(0.15, f.a); ell(c, f.x - 3.2, f.y - 1.6 + f.s * 2, f.x + 3.2, f.y + 1.6 + f.s * 2); c.globalAlpha = 1; }
@@ -1122,7 +1122,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v61';
+const VERSION = 'v62';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1203,6 +1203,7 @@ function askGround() {
     { const d = document.createElement('div'); d.className = 'row'; const l = document.createElement('label'); l.textContent = 'Couleur du sang (noir par defaut)'; const ci = document.createElement('input'); ci.type = 'color'; ci.value = store.get('bloodHex2', '#000000'); ci.style.height = '40px'; ci.oninput = () => { setBloodColor(ci.value); store.set('bloodHex2', ci.value); }; d.append(l, ci); b.appendChild(d); }
     b.appendChild(btn(R.classic ? 'Revenir au DAMIER (par defaut)' : 'Decor et persos dessines (classique)', () => { R.classic = !R.classic; store.set('classic', R.classic); closePanel(); }));
     b.appendChild(btn('Mon image (sol)', () => pickFile('image/*', async f => { const c = await fileToImage(f, 600, false); if (!c) return; store.set('img_sol', c.toDataURL('image/png')); R.groundImg = c; store.set('ground', 100); closePanel(); })));
+    b.appendChild(btn(R.persp ? 'Sol en perspective : ACTIVE (appuie pour desactiver)' : 'Sol en perspective : desactive (appuie pour activer)', () => { R.persp = !R.persp; store.set('persp', R.persp); closePanel(); }));
     b.appendChild(btn('Sol par defaut', () => { setGround(-1); closePanel(); }));
   });
 }
@@ -1425,7 +1426,8 @@ function drawMetalTitle(c, w, h) {
 }
 
 /* ---- entrees ---- */
-let keys = {}; const pointers = new Map();
+R.persp = store.get('persp', false);
+let keys = {}; const pointers = new Map(), btnPtr = new Map();
 function recomputePressed() {
   const p = new Array(6).fill(false);
   if (keys.ArrowLeft || keys.KeyA || keys.KeyQ) p[LEFT] = true; if (keys.ArrowRight || keys.KeyD) p[RIGHT] = true;
@@ -1605,6 +1607,14 @@ function openCutout(src) {
   });
 }
 
+/* boutons URINE / EXCREMENT : geres au niveau de la fenetre, par doigt (multi-touch fiable : avancer + urine/caca en meme temps) */
+addEventListener('pointerdown', e => {
+  if (paused || title) return;
+  for (const [id, fd, fu] of [['peeBtn', '__peeDown', '__peeUp'], ['brBtn', '__pooDown', '__pooUp']]) { const el = document.getElementById(id); if (!el || el.style.display === 'none') continue; const r = el.getBoundingClientRect(); if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) { btnPtr.set(e.pointerId, fu); e.stopPropagation(); e.preventDefault(); try { window[fd](); } catch (z) { } return; } }
+}, true);
+const btnUp = e => { if (btnPtr.has(e.pointerId)) { const fu = btnPtr.get(e.pointerId); btnPtr.delete(e.pointerId); e.stopPropagation(); try { window[fu](); } catch (z) { } } };
+addEventListener('pointerup', btnUp, true); addEventListener('pointercancel', btnUp, true);
+
 // boutons vocaux : appui long = enregistrer ta voix, appui simple = rejouer. Les passants reagissent.
 (function () {
   const names = ['Bonjour', 'Au revoir', 'Aïe', 'Hé !'], bar = document.createElement('div');
@@ -1733,10 +1743,12 @@ function drawGooGround(c, g, camX, viewW) {
   const br = mk('brBtn', 'EXCRÉMENT<div style="height:5px;background:#333;margin:2px 8px 0"><div id="pooBar" style="height:5px;width:60%;background:#fff"></div></div><div style="height:3px;background:#333;margin:1px 8px 0"><div id="pooCh" style="height:3px;width:0;background:#FFB030"></div></div>', '64%', 'rgba(110,64,20,.9)');
   const stop = e => { e.stopPropagation(); e.preventDefault(); };
   py.addEventListener('pointerdown', e => { stop(e); if (GOO.gauge <= 0) { toast('Plus de pipi: bois une bouteille jaune au sol'); return; } GOO.held = true; });
+  window.__peeDown = () => { if (GOO.gauge <= 0) { toast('Plus de pipi: bois une bouteille jaune au sol'); return; } GOO.held = true; };
   const rel = e => { GOO.held = false; };
   py.addEventListener('pointerup', e => { stop(e); rel(); }); py.addEventListener('pointercancel', rel); py.addEventListener('pointerleave', rel);
   br.addEventListener('pointerdown', e => { stop(e); if (GOO.poo < 0.1) { toast('Plus d\'excrement: mange de la nourriture au sol'); return; } GOO.pheld = true; GOO.pc = 0; });
   const brel = e => { if (!GOO.pheld) return; GOO.pheld = false; const ch = GOO.pc || 0; GOO.pc = 0; if (GOO.poo < 0.1) return; GOO.poo -= 0.1; gooShoot(game, 'b', false, 0.25 + 0.75 * ch); gooSnd('throw'); };
+  window.__pooDown = () => { if (GOO.poo < 0.1) { toast('Plus d\'excrement: mange de la nourriture au sol'); return; } GOO.pheld = true; GOO.pc = 0; }; window.__peeUp = rel; window.__pooUp = brel;
   br.addEventListener('pointerup', e => { stop(e); brel(); }); br.addEventListener('pointercancel', brel); br.addEventListener('pointerleave', brel);
   [py, br].forEach(b => b.addEventListener('contextmenu', e => e.preventDefault()));
 })();
