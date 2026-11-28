@@ -1223,7 +1223,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v96';
+const VERSION = 'v98';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -2435,15 +2435,15 @@ const frenMode = () => store.get('frenMode', 1);   // 0 aucun, 1 doux, 2 fort
 {
   const pmh = playMyHit;
   // v93 : son d'attaque = exactement celui d'avant v89 (pitch par cadence, sans reverb ni volume modifie); la jauge ne sert que pour les effets visuels / bots
-  // v94 : pitch continu: monte a chaque coup, redescend en glissando (~1,3 s) a l'arret; pas de reverb, pas de volume modifie
+  // v97 : pitch par cadence: depart = son normal; chaque coup monte (+0,07), le pitch redescend en continu (0,35/s) donc plus on ralentit, plus ca redescend; max = +1 octave (x2)
   let pv = 0, pt = 0;
   playMyHit = function () {
     FREN.v = Math.min(1, FREN.v + 0.075);
-    const now = performance.now(), el = Math.max(0, now - pt) / 1300; pt = now;
-    pv = Math.max(0, pv - el); pv = Math.min(1, pv + 0.035);
-    const e = pv * pv * (3 - 2 * pv); playMyHit.combo = e * 100; playMyHit.last = now;
+    const now = performance.now(), gap = Math.max(0, now - pt) / 1000; pt = now;
+    pv = Math.max(0, pv - gap * 0.35); pv = Math.min(1, pv + 0.07);
+    const e = pv * pv * (3 - 2 * pv), rm = Math.max(1.1, store.get('rateMax', 3)); playMyHit.combo = e * 100 * Math.min(1, 1 / (rm - 1)); playMyHit.last = now;
     const r = pmh.apply(this, arguments);
-    try { if (myHitSrc && Snd.ctx) { const pr = myHitSrc.playbackRate, t = Snd.ctx.currentTime, v = pr.value; pr.cancelScheduledValues(t); pr.setValueAtTime(v, t); pr.linearRampToValueAtTime(1, t + 1.3 * pv + 0.2); } } catch (x) { }
+    try { if (myHitSrc && Snd.ctx) { const pr = myHitSrc.playbackRate, t = Snd.ctx.currentTime, v = pr.value; pr.cancelScheduledValues(t); pr.setValueAtTime(v, t); pr.linearRampToValueAtTime(1, t + pv / 0.35 + 0.1); } } catch (x) { }
     return r;
   };
   const gv = Snd.sfxVol; void gv;
