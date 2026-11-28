@@ -1146,7 +1146,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v72';
+const VERSION = 'v73';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -2172,7 +2172,7 @@ function pmTick(now) {   // appele a chaque image : detecte un PC lent (images >
   bar.id = 'topbar'; dd.id = 'topdd';
   const st = document.createElement('style');
   st.textContent = '#topbar{position:fixed;top:6px;right:8px;z-index:4;display:flex;gap:5px;touch-action:manipulation}' +
-    '#topbar button{width:clamp(52px,11vh,64px);height:clamp(36px,8vh,48px);background:#000;color:#fff;border:2px solid #fff;border-radius:3px;font:bold 9px/1.1 sans-serif;padding:0;text-align:center;overflow:hidden}' +
+    '#topbar button{width:clamp(50px,10.2vh,62px);height:clamp(36px,8vh,48px);background:#000;color:#fff;border:2px solid #fff;border-radius:3px;font:bold 9px/1.1 sans-serif;padding:0;text-align:center;overflow:hidden}' +
     '#topbar button.open{background:#fff;color:#000}' +
     '#topdd{position:fixed;z-index:4;display:none;background:#000;border:2px solid #fff;border-radius:3px;min-width:190px;max-width:80vw;max-height:70vh;overflow:auto;padding:3px}' +
     '#topdd button{display:block;width:100%;min-height:34px;margin:2px 0;background:#000;color:#fff;border:1px solid #777;border-radius:2px;font:13px sans-serif;text-align:left;padding:6px 10px}' +
@@ -2202,6 +2202,10 @@ function pmTick(now) {   // appele a chaque image : detecte un PC lent (images >
       d.append(item('Sons de coup (Son 1, Son 2, ajouter)', () => askSoundboard()), item('Musique', () => askMusic()), item('Volumes et autres sons', () => askSound()));
     },
     VIDEO: d => { d.append(item('Video de fond (lien YouTube)', () => askVideo())); },
+    SPECIAL: d => {
+      const tk = game.tokens || 0;
+      d.append(item('Crotte geante (30 tokens)' + (tk >= 30 ? '' : ' - pas assez'), () => doSpecial('poo')), item('Jet d\'urine surpuissant (40 tokens)' + (tk >= 40 ? '' : ' - pas assez'), () => doSpecial('pee')), item('Tokens : ' + tk, () => { }));
+    },
     ARMES: d => { d.append(item('Armes et reglages de jeu', () => askWeapons())); },
     MODE: d => {
       d.append(item('Doom : ' + (doom ? 'ON' : 'OFF'), () => { doom = !doom; store.set('doom', doom); }),
@@ -2222,6 +2226,48 @@ function pmTick(now) {   // appele a chaque image : detecte un PC lent (images >
   document.addEventListener('pointerdown', e => { if (cur && !dd.contains(e.target) && !bar.contains(e.target)) close(); }, true);
   window.closeTopMenu = close;
 })();
+
+/* ---- v73 : attaques SPECIAL (cartoon, aucun degat). Crotte geante : gros boulets qui poussent les ennemis. Jet d'urine surpuissant : balance les ennemis tres loin. Cout en tokens. ---- */
+const SP = { list: [], cd: 0, jet: 0, dir: 1, COST: { poo: 30, pee: 40 } };
+function spPush(e, dir, pw, col) {
+  if (e.dead()) return; game.provoke(e, dir, 1.6); e.ej = 'fly'; e.knockVx = dir * pw; e.stagT = 0.8 + pw / 1600; e.lean = dir * 1.4; e.cooldown = Math.max(e.cooldown, 1.2); e.attackTimer = 0; e.attackHitDone = true;
+  const now = performance.now() / 1000; e.spots = e.spots || [];
+  for (let i = 0; i < 4; i++) e.spots.push({ dx: (Math.random() - 0.5) * 30, dz: 14 + Math.random() * 56, type: col, t: now, born: now + i * 0.03, r: 7 + Math.random() * 6 });
+  if (e.spots.length > 400) e.spots.splice(0, e.spots.length - 400);
+}
+function doSpecial(k) {
+  const g = game; if (title || g.gameOver || paused) return;
+  if (SP.cd > 0) { toast('Recharge...'); return; }
+  const cost = SP.COST[k], tk = g.tokens || 0; if (tk < cost) { toast(cost + ' tokens pour cette attaque (tu as ' + tk + ')'); return; }
+  g.tokens = tk - cost; SP.cd = 2; const p = g.player, d = p.facing || 1;
+  if (k === 'poo') {
+    for (let i = 0; i < 5; i++) SP.list.push({ x: p.x + d * 20, y: p.y + (i - 2) * 7, z: (p.z || 0) + 44 + (i % 2) * 8, vx: d * (360 + i * 60 + Math.random() * 60), vy: (i - 2) * 12, vz: 110 + Math.random() * 130, r: 9 + Math.random() * 5, dir: d });
+    gooSnd('throw'); g.notice = 'CROTTE GEANTE !'; g.noticeT = 1.2;
+  } else { SP.jet = 0.9; SP.dir = d; SP.hit = new Set(); gooSnd('water'); g.notice = 'JET SURPUISSANT !'; g.noticeT = 1.2; }
+}
+(function () {
+  const u = Game.prototype.update;
+  Game.prototype.update = function (dt) {
+    const r = u.call(this, dt), g = this, p = g.player; if (SP.cd > 0) SP.cd -= dt;
+    for (let i = SP.list.length - 1; i >= 0; i--) {
+      const s = SP.list[i]; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.vz -= 700 * dt; let gone = false;
+      for (const e of g.enemies) { if (e.dead()) continue; if (Math.abs(s.x - e.x) < 26 + s.r && Math.abs(s.y - e.y) < 24 && s.z > -5 && s.z < 95) { spPush(e, s.dir, 620 + Math.random() * 300, 'b'); gone = true; gooSnd('splash'); break; } }
+      if (!gone && s.z <= 0) { gone = true; gooSnd('plop'); }
+      if (gone) { g.stains = g.stains || []; g.stains.push({ x: s.x, y: s.y, r: 10 + s.r * 0.6, type: 'b', t: performance.now() / 1000 }); SP.list.splice(i, 1); }
+    }
+    if (SP.jet > 0 && p) {
+      SP.jet -= dt; for (let k = 0; k < 3; k++) gooShoot(g, 'y', true, 2.6);
+      for (const e of g.enemies) { if (e.dead() || SP.hit.has(e)) continue; const rel = (e.x - p.x) * SP.dir; if (rel > 0 && rel < 560 && Math.abs(e.y - p.y) < 30) { SP.hit.add(e); spPush(e, SP.dir, 1700, 'y'); } }
+    }
+    return r;
+  };
+  const dw = drawWorld;
+  drawWorld = function (c, g, camX, viewW) {
+    dw(c, g, camX, viewW);
+    for (const s of SP.list) { if (s.x < camX - 40 || s.x > camX + viewW + 40) continue; c.fillStyle = 'rgba(0,0,0,.25)'; ell(c, s.x - s.r, s.y - 3, s.x + s.r, s.y + 3); c.fillStyle = '#3A1F08'; circ(c, s.x, s.y - s.z, s.r); c.fillStyle = GC.b; circ(c, s.x, s.y - s.z - s.r * 0.1, s.r * 0.88); c.fillStyle = 'rgba(255,255,255,.3)'; circ(c, s.x - s.r * 0.3, s.y - s.z - s.r * 0.4, s.r * 0.22); }
+  };
+})();
+window.doSpecial = doSpecial;
 
 
 </script></body></html>
