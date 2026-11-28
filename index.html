@@ -325,8 +325,8 @@ const CATALOGS = DATA.cats, SHAPES = DATA.shapes;
   const m16 = SHAPES.push([".......cccc.......c.", "ddddccccccccccccccc.", "dddd.cccccccccccccc.", "dd...ccdd...........", "d....cd.............", ".....cd............."]) - 1;
   const ak = SHAPES.push(["...........c........", "bbbbbcccccccccccccc.", "bbbbbcccccccccccccc.", "bb...ccdd.......c...", "b....cd..cc.........", ".....c....cc........", "..........cc........", "...........c........"]) - 1;
   CATALOGS.push({ name: 'ARMES A FEU', items: [
-    { name: 'M16', type: 'fusil', shape: m16, dmg: 1, reach: 1, dura: 30, unlock: 0, colA: 0xFF3A3A40, colB: 0xFF2A2A2A, gun: true, rate: 9, spread: 0.5, speed: 1000, recoil: 40 },
-    { name: 'KALACHNIKOV', type: 'fusil', shape: ak, dmg: 2, reach: 1, dura: 24, unlock: 0, colA: 0xFF8A5A2B, colB: 0xFF8A5A2B, gun: true, rate: 6, spread: 0.8, speed: 900, recoil: 65 }] });
+    { name: 'M16', pierce: 1, type: 'fusil', shape: m16, dmg: 1, reach: 1, dura: 30, unlock: 0, colA: 0xFF3A3A40, colB: 0xFF2A2A2A, gun: true, rate: 9, spread: 0.5, speed: 1000, recoil: 40 },
+    { name: 'KALACHNIKOV', pierce: 2, type: 'fusil', shape: ak, dmg: 2, reach: 1, dura: 24, unlock: 0, colA: 0xFF8A5A2B, colB: 0xFF8A5A2B, gun: true, rate: 6, spread: 0.8, speed: 900, recoil: 65 }] });
 })();
 const ARSENAL = { name: 'ARSENAL', items: ['GAFFEL', 'TOURNEVIS', 'POELE', 'POISSON PANE', 'SLAGA', 'SCIE EGOINE', 'BATTE BASEBALL', 'GUITARE', 'M16', 'KALACHNIKOV'].map(n => { for (const c of CATALOGS) for (const d of c.items) if (d.name === n) return d; }).filter(Boolean) };
 
@@ -380,21 +380,23 @@ class Game {
   }
   fire() {
     const w = this.weapon, p = this.player; this.shotT = 1 / w.rate; this.flash = 0.06;
-    this.bullets.push({ x: p.x + p.facing * 42, y: p.y, z: p.z + 44, vx: p.facing * w.speed, vy: (rnd() - 0.5) * w.spread * 60, life: 0, dmg: w.dmg });
+    this.bullets.push({ x: p.x + p.facing * 42, y: p.y, z: p.z + 44, vx: p.facing * w.speed, vy: (rnd() - 0.5) * w.spread * 60, life: 0, dmg: w.dmg, pierce: w.pierce || 0 });
     p.knockVx -= p.facing * w.recoil; p.anim += 0.3;
     this.drops.push({ x: p.x, y: p.y, z: p.z + 46, vx: -p.facing * (30 + ri(60)), vy: (rnd() - 0.5) * 40, vz: 120 + ri(80), r: 5, color: 0xFFA020 });
     for (let i = 0; i < 3; i++) this.drops.push({ x: p.x + p.facing * 44, y: p.y, z: p.z + 44, vx: p.facing * (80 + ri(120)), vy: (rnd() - 0.5) * 60, vz: 20 + ri(80), r: 2, color: 0 });
-    SFX.shot(); if (!this.unlimited) { if (--this.dura <= 0) this.breakWeapon(); }
+    if (window.gunSnd) window.gunSnd(w); else SFX.shot(); if (!this.unlimited) { if (--this.dura <= 0) this.breakWeapon(); }
   }
   updateBullets(dt) {
     for (let i = this.bullets.length - 1; i >= 0; i--) {
       const b = this.bullets[i]; b.x += b.vx * dt; b.y += b.vy * dt; b.life += dt; let gone = b.life > 0.7;
       if (!gone) for (const e of this.enemies) {
         if (e.dead()) continue;
-        if (Math.abs(e.x - b.x) < 16 && Math.abs(e.y - b.y) < 26 && b.z > e.z - 5 && b.z < e.z + 88) {
-          const dir = b.vx > 0 ? 1 : -1, wasAlive = true; e.hp -= b.dmg; e.hurtTimer = 0.25; e.knockVx = dir * 120; this.provoke(e, dir, 0.5); e.cooldown = Math.max(e.cooldown, C.HIT_STUN);
+        if (e.x > Math.min(b.x, b.x - b.vx * dt) - 16 && e.x < Math.max(b.x, b.x - b.vx * dt) + 16 && Math.abs(e.y - b.y) < 26 && b.z > e.z - 5 && b.z < e.z + 88) {
+          if (b.hit && b.hit.has(e)) continue; const dir = b.vx > 0 ? 1 : -1, wasAlive = true; e.hp -= b.dmg; e.hurtTimer = 0.25; e.knockVx = dir * 120; this.provoke(e, dir, 0.5); e.cooldown = Math.max(e.cooldown, C.HIT_STUN);
           if (!e.dead()) this.score += 10; const dp = this.bleed(e, dir, e.dead() ? 2 : 1); SFX.hit(e.dead(), dp, false);
-          if (wasAlive && e.dead()) this.registerKill(); gone = true; break;
+          if (wasAlive && e.dead()) this.registerKill();
+          if (b.pierce > 0) { b.pierce--; b.dmg = Math.max(1, Math.round(b.dmg * 0.7)); (b.hit = b.hit || new Set()).add(e); if (window.pierceSnd) window.pierceSnd(); if (window.pierceFx) window.pierceFx(this, e, dir); continue; }
+          gone = true; break;
         }
       }
       if (gone) this.bullets.splice(i, 1);
@@ -1247,7 +1249,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v109';
+const VERSION = 'v110';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1352,6 +1354,7 @@ function askWeapons() {
       const ok = game.available(i), locked = !game.isOwned(i);
       const t = btn((d.imgSlot && d.placeholder ? d.name + '  - IMPORTER UN PNG DETOURE' : locked || d.placeholder ? '???' : `${d.name}  (degats ${d.dmg}` + (d.dura < 1000 ? `, solidite ${d.dura}` : '') + ')') + (locked ? `  - ${d.unlock} tokens` : ok ? '' : '  - repare...'), () => { if (locked) { game.buy(i); closePanel(); return; } if (!ok) { toast('Cette arme se reapprovisionne'); return; } if (d.imgSlot && d.placeholder) { closePanel(); importWeaponImg(d, () => game.equip(d)); return; } game.equip(d); closePanel(); }, game.weapon === d ? 'on' : (ok ? '' : 'dim'));
       b.appendChild(t);
+      if (d.gun) { b.appendChild(btn('   son de tir ' + d.name + (gunSndHas(d) ? ' (importe) : changer' : ' : importer un son'), () => { closePanel(); gunSndImport(d); })); if (gunSndHas(d)) b.appendChild(btn('   retirer le son de ' + d.name, () => { gunSndClear(d); closePanel(); })); }
       if (d.imgSlot && !d.placeholder) b.appendChild(btn('   changer l\'image : ' + d.name, () => { closePanel(); importWeaponImg(d); }));
     });
   });
@@ -1874,7 +1877,10 @@ function drawGooGround(c, g, camX, viewW) {
 }
 (function () {
   const dw = drawWorld;
-  drawWorld = function (c, g, camX, viewW) { dw(c, g, camX, viewW);  if (g.goo) for (const o of g.goo) { c.fillStyle = o.type === 'y' ? GC.y : GC.b; const r = o.jet ? (o.big ? 4.5 : 3) : 3 + 3.5 * o.sz; c.fillRect(o.x - r, o.y - o.z - r, r * 2, r * 2); } };
+  drawWorld = function (c, g, camX, viewW) { dw(c, g, camX, viewW);  if (g.goo) for (const o of g.goo) { if (o.fluo) continue; c.fillStyle = o.type === 'y' ? GC.y : GC.b; const r = o.jet ? (o.big ? 4.5 : 3) : 3 + 3.5 * o.sz; c.fillRect(o.x - r, o.y - o.z - r, r * 2, r * 2); }
+    if (g.goo) { let any = false; for (const o of g.goo) if (o.fluo) { any = true; break; }
+      if (any) { const tm = performance.now() / 90; c.save(); c.globalCompositeOperation = 'lighter'; let k = 0, n = 0; for (const o of g.goo) { if (!o.fluo || n++ > 220) continue; k++; const r = 5.5, col = (k + (tm | 0)) % 3 === 0 ? '#39FF14' : (k % 3 === 1 ? '#E6FF00' : '#00FFD0');
+        c.globalAlpha = 0.28; c.fillStyle = col; c.fillRect(o.x - r * 2.2, o.y - o.z - r * 2.2, r * 4.4, r * 4.4); c.globalAlpha = 1; c.fillRect(o.x - r, o.y - o.z - r, r * 2, r * 2); c.fillStyle = '#FFFFFF'; c.fillRect(o.x - 1.5, o.y - o.z - 1.5, 3, 3); } c.restore(); } } };
   const mk = (id, txt, top, bg) => { const b = document.createElement('button'); b.id = id; b.innerHTML = txt; b.style.cssText = 'position:fixed;right:2.6vw;top:' + top + ';z-index:5;width:92px;height:42px;font:bold 12px sans-serif;color:#fff;border:2px solid #fff;border-radius:12px;background:' + bg + ';touch-action:none;overflow:hidden;padding:0'; document.body.appendChild(b); return b; };
   const py = mk('peeBtn', '<div style="height:5px;background:#333;margin:2px 8px 0"><div id="peeBar" style="height:5px;width:50%;background:#fff"></div></div>', '33%', 'rgba(210,180,0,.85)');
   const br = mk('brBtn', '<div style="height:5px;background:#333;margin:2px 8px 0"><div id="pooBar" style="height:5px;width:60%;background:#fff"></div></div><div style="height:3px;background:#333;margin:1px 8px 0"><div id="pooCh" style="height:3px;width:0;background:#FFB030"></div></div>', '46%', 'rgba(110,64,20,.9)');
@@ -2143,7 +2149,7 @@ function netHostTick(g, dt) {
   const players = [g.player].concat(NET.slots.map(s => s.p)), rd = v => typeof v === 'number' ? Math.round(v * 10) / 10 : v;
   const nr = e => players.some(p => Math.abs(e.x - p.x) < 700), en = g.enemies.filter(nr), co = g.corpses.filter(nr).slice(-25);
   const sl = g.stains || [], sg = sl.length + ':' + (sl.length ? (sl[sl.length - 1].x | 0) + ',' + (sl[sl.length - 1].t | 0) : ''); let stJ = null;
-  const go = (g.goo || []).map(o => ({ x: rd(o.x), y: rd(o.y), z: rd(o.z), type: o.type, jet: o.jet, sz: o.sz })), vo = (g.vom || []).map(o => ({ x: rd(o.x), y: rd(o.y), z: rd(o.z), vx: 0, vz: 0, c: o.c })), vp = JSON.stringify((g.vpud || []).map(o => ({ x: rd(o.x), y: rd(o.y), r: rd(o.r), t: o.t })));
+  const go = (g.goo || []).map(o => ({ x: rd(o.x), y: rd(o.y), z: rd(o.z), type: o.type, jet: o.jet, sz: o.sz, fluo: o.fluo ? 1 : 0 })), vo = (g.vom || []).map(o => ({ x: rd(o.x), y: rd(o.y), z: rd(o.z), vx: 0, vz: 0, c: o.c })), vp = JSON.stringify((g.vpud || []).map(o => ({ x: rd(o.x), y: rd(o.y), r: rd(o.r), t: o.t })));
   for (let si = 0; si < NET.slots.length; si++) {
     const s = NET.slots[si]; if (!s.c || !s.c.open || !s.p) continue;
     s.lkt++; if (s.lkt % 12 === 0 && s.lk && (s.lk.b !== R.bgImg || s.lk.g !== R.groundImg || s.lk.e !== R.enemyImg)) netSendLook(s); else if (!s.lk) netSendLook(s);
@@ -2405,6 +2411,31 @@ function pmTick(now) {   // appele a chaque image : detecte un PC lent (images >
   };
 })();
 
+/* v110 : son de tir par arme a distance (import dans le jeu), transpercement */
+(function () {
+  const bufs = {};
+  async function load(name, b64) { try { sndInit(); const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); bufs[name] = await Snd.ctx.decodeAudioData(u.buffer); } catch (e) { } }
+  window.gunSndLoadAll = () => { for (const d of ARSENAL.items) if (d.gun) { const b = store.get('gsnd_' + d.name, null); if (b && !bufs[d.name]) load(d.name, b); } };
+  window.gunSnd = function (w) {
+    const b = w && bufs[w.name]; if (!b || !Snd.ready || Snd.active >= 14) { SFX.shot(); return; }
+    const s = Snd.ctx.createBufferSource(); s.buffer = b; s.playbackRate.value = 0.97 + Math.random() * 0.06; const g = Snd.ctx.createGain(); g.gain.value = 0.8 * Snd.sfxVol; s.connect(g); g.connect(Snd.master);
+    Snd.active++; s.onended = () => { Snd.active--; }; s.start();
+  };
+  window.gunSndImport = (d) => pickFile('audio/*', async f => { try { sndInit(); const ab = await f.arrayBuffer(); if (ab.byteLength > 600000) { toast('Son trop long (max ~600 Ko)'); return; } const b64 = b64ab(ab); await load(d.name, b64); try { store.set('gsnd_' + d.name, b64); } catch (e) { toast('Son utilise mais non memorise (trop gros)'); } toast('Son de tir ' + d.name + ' importe'); } catch (e) { toast('Son illisible'); } });
+  window.gunSndClear = (d) => { delete bufs[d.name]; store.set('gsnd_' + d.name, null); };
+  window.gunSndHas = (d) => !!bufs[d.name];
+  window.pierceSnd = function () {   // "thwip" sec : transpercement d'un corps
+    try { const ctx = Snd.ctx; if (!ctx || !Snd.ready || Snd.active >= 12) return; const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(900, t); o.frequency.exponentialRampToValueAtTime(140, t + 0.09); g.gain.setValueAtTime(0.28 * (Snd.sfxVol || 0.35) / 0.35, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.1); o.connect(g); g.connect(Snd.master); Snd.active++; o.onended = () => { Snd.active--; }; o.start(t); o.stop(t + 0.11); } catch (e) { }
+  };
+  window.pierceFx = function (g, e, dir) {   // trou de sortie sur le corps + gouttes projetees (plafonne)
+    const now = performance.now() / 1000; e.spots = e.spots || [];
+    e.spots.push({ dx: (Math.random() - 0.5) * 10, dz: 30 + Math.random() * 30, type: 'r', t: now, born: now, r: 3 }, { dx: (Math.random() - 0.5) * 10, dz: 30 + Math.random() * 30, type: 'r', t: now, born: now + 0.03, r: 2 });
+    if (e.spots.length > 400) e.spots.splice(0, e.spots.length - 400);
+    if (g.drops && g.drops.length < 300) for (let i = 0; i < 4; i++) g.drops.push({ x: e.x, y: e.y, z: e.z + 40, vx: dir * (120 + Math.random() * 160), vy: (Math.random() - 0.5) * 60, vz: 40 + Math.random() * 100, r: 2.5, color: 0 });
+  };
+  setTimeout(() => { try { gunSndLoadAll(); } catch (e) { } }, 1500);
+})();
+
 /* ---- v68 : son de charge du COUP (appui long) : pitch qui monte pendant ~1,3 s, bien audible. Synthetise. ---- */
 (function () {
   let o = null, o2 = null, g = null, lfo = null, bp = null, og = null;
@@ -2526,7 +2557,7 @@ function doSpecial(k) {
       if (gone) { g.stains = g.stains || []; g.stains.push({ x: s.x, y: s.y, r: 10 + s.r * 0.6, type: 'b', t: performance.now() / 1000 }); SP.list.splice(i, 1); }
     }
     if (SP.jet > 0 && p) {
-      SP.jet -= dt; for (let k = 0; k < 6; k++) gooShoot(g, 'y', true, 3.0);
+      SP.jet -= dt; for (let k = 0; k < 6; k++) gooShoot(g, 'y', true, 3.0); for (const o of g.goo.slice(-14)) if (o.jet) o.fluo = 1;
       for (const e of g.enemies) { if (e.dead() || SP.hit.has(e)) continue; const rel = (e.x - p.x) * SP.dir; if (rel > 0 && rel < 800 * (window.SPPOW || 1) && Math.abs(e.y - p.y) < 48) { SP.hit.add(e); spPush(e, SP.dir, 3400 * (window.SPPOW || 1), 'y'); } }
     }
     return r;
