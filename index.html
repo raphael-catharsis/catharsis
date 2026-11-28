@@ -1062,7 +1062,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v50';
+const VERSION = 'v51';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1586,7 +1586,8 @@ function gooSnd(kind) {
     else if (kind === 'plop') { gooNoise(500, 120, 0.12, 0.8, 3); o.type = 'sine'; o.frequency.setValueAtTime(190, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.16); g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18); o.start(t); o.stop(t + 0.2); }
     else if (kind === 'crunch') { gooNoise(3000, 700, 0.1, 0.6, 1); setTimeout(() => gooNoise(2500, 600, 0.08, 0.5, 1), 120); try { o.disconnect(); } catch (e) { } return; }
     else if (kind === 'ground') { o.type = 'sine'; o.frequency.setValueAtTime(160, t); o.frequency.exponentialRampToValueAtTime(50, t + 0.18); g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.2); o.start(t); o.stop(t + 0.22); }
-    else if (kind === 'throw') { o.type = 'sine'; o.frequency.setValueAtTime(200, t); o.frequency.exponentialRampToValueAtTime(500, t + 0.1); g.gain.setValueAtTime(0.2, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.12); o.start(t); o.stop(t + 0.13); }
+    else if (kind === 'throw') { gooNoise(900, 200, 0.09, 0.9, 0.7); gooNoise(260, 80, 0.12, 0.8, 2.5); o.type = 'sine'; o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.1); g.gain.setValueAtTime(0.45, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.12); o.start(t); o.stop(t + 0.13); }
+    else if (kind === 'oldthrow') { o.type = 'sine'; o.frequency.setValueAtTime(200, t); o.frequency.exponentialRampToValueAtTime(500, t + 0.1); g.gain.setValueAtTime(0.2, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.12); o.start(t); o.stop(t + 0.13); }
     else if (kind === 'gulp') { o.type = 'sine'; o.frequency.setValueAtTime(300, t); o.frequency.exponentialRampToValueAtTime(120, t + 0.1); o.frequency.exponentialRampToValueAtTime(260, t + 0.2); g.gain.setValueAtTime(0.4, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3); o.start(t); o.stop(t + 0.32); }
     else { o.type = 'sawtooth'; o.frequency.value = 900 + Math.random() * 200; g.gain.setValueAtTime(0.04, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05); o.start(t); o.stop(t + 0.06); }
   } catch (e) { }
@@ -1609,7 +1610,7 @@ function gooUpdate(g, dt) {
   for (let i = g.goo.length - 1; i >= 0; i--) {
     const o = g.goo[i]; o.vz -= 520 * dt; o.x += o.vx * dt; o.y = clamp(o.y + o.vy * dt, GROUND_TOP - 25, GROUND_BOTTOM + 10); o.z += o.vz * dt;
     let hit = null; for (const e of g.enemies) { if (e.dead()) continue; if (Math.abs(e.x - o.x) < 20 && Math.abs(e.y - o.y) < 18 && o.z > 0 && o.z < 85) { hit = e; break; } }
-    if (hit) { hit.spots = hit.spots || []; hit.spots.push({ dx: o.x - hit.x, dz: Math.max(2, Math.min(80, o.z)), type: o.type, t: now, r: o.jet ? 2.5 : 3.5 + 4 * o.sz }); if (hit.spots.length > 400) hit.spots.shift(); if (!o.jet) gooSnd('splash'); else if (Math.random() < 0.1) gooSnd('water'); if (!o.jet || Math.random() < 0.1) { g.say(hit, 'hit', 0.5); } if (!o.jet) { g.stains.push({ x: o.x, y: o.y, r: 6 + 6 * o.sz, type: o.type, t: now }); } g.goo.splice(i, 1); continue; }
+    if (hit) { hit.spots = hit.spots || []; { const cdx = Math.max(-14, Math.min(14, o.x - hit.x)), cdz = Math.max(8, Math.min(75, o.z)); if (o.jet) hit.spots.push({ dx: cdx, dz: cdz, type: o.type, t: now, born: now, r: 5 + Math.random() * 3 }); else { hit.spots.push({ dx: cdx, dz: cdz, type: o.type, t: now, born: now, r: 11 + 8 * o.sz }); for (let k = 0; k < 5; k++) hit.spots.push({ dx: Math.max(-16, Math.min(16, cdx + (Math.random() - 0.5) * 30)), dz: Math.max(6, Math.min(78, cdz + (Math.random() - 0.5) * 60)), type: o.type, t: now, born: now + 0.03 * k, r: 7 + 7 * o.sz * Math.random() }); } } if (hit.spots.length > 400) hit.spots.shift(); if (!o.jet) gooSnd('splash'); else if (Math.random() < 0.1) gooSnd('water'); if (!o.jet || Math.random() < 0.1) { g.say(hit, 'hit', 0.5); } if (!o.jet) { g.stains.push({ x: o.x, y: o.y, r: 6 + 6 * o.sz, type: o.type, t: now }); } g.goo.splice(i, 1); continue; }
     if (o.z <= 0) { g.stains.push({ x: o.x, y: o.y, r: o.jet ? 5 + Math.random() * 3 : 6 + 7 * o.sz, type: o.type, t: now }); if (!o.jet) gooSnd(Math.random() < 0.5 ? 'plop' : 'splash'); g.goo.splice(i, 1); }
   }
   for (const e of g.enemies) if (e.spots) e.spots = e.spots.filter(s => s.type !== 'y' || now - s.t < 12);
@@ -1643,7 +1644,7 @@ function drawGooGround(c, g, camX, viewW) {
 }
 (function () {
   const dw = drawWorld;
-  drawWorld = function (c, g, camX, viewW) { dw(c, g, camX, viewW); { const now = performance.now() / 1000; for (const e of g.enemies) if (e.spots && !e.dead()) for (const s of e.spots) { c.globalAlpha = s.type === 'y' ? Math.max(0.2, Math.min(0.9, (12 - (now - s.t)) / 5)) : 0.95; c.fillStyle = s.type === 'y' ? '#E0CC30' : '#4A2A0C'; ell(c, e.x + s.dx - s.r, e.y - s.dz - s.r * 0.8, e.x + s.dx + s.r, e.y - s.dz + s.r * 0.8); } c.globalAlpha = 1; } if (g.goo) for (const o of g.goo) { c.fillStyle = o.type === 'y' ? '#F0DC30' : '#5A3410'; const r = o.jet ? 2 : 3 + 3.5 * o.sz; c.fillRect(o.x - r, o.y - o.z - r, r * 2, r * 2); } };
+  drawWorld = function (c, g, camX, viewW) { dw(c, g, camX, viewW); { const now = performance.now() / 1000; for (const e of g.enemies) if (e.spots && !e.dead()) for (const s of e.spots) { c.globalAlpha = s.type === 'y' ? Math.max(0.2, Math.min(0.9, (12 - (now - s.t)) / 5)) : 0.95; c.fillStyle = s.type === 'y' ? '#E0CC30' : '#4A2A0C'; { const kk = s.born ? Math.max(0.1, Math.min(1, (now - s.born) / 0.45)) : 1, rr = s.r * (1 - (1 - kk) * (1 - kk)); ell(c, e.x + s.dx - rr, e.y - s.dz - rr * 0.8, e.x + s.dx + rr, e.y - s.dz + rr * 0.8); } } c.globalAlpha = 1; } if (g.goo) for (const o of g.goo) { c.fillStyle = o.type === 'y' ? '#F0DC30' : '#5A3410'; const r = o.jet ? 2 : 3 + 3.5 * o.sz; c.fillRect(o.x - r, o.y - o.z - r, r * 2, r * 2); } };
   const mk = (id, txt, top, bg) => { const b = document.createElement('button'); b.id = id; b.innerHTML = txt; b.style.cssText = 'position:fixed;right:2.6vw;top:' + top + ';z-index:5;width:92px;height:42px;font:bold 12px sans-serif;color:#fff;border:2px solid #fff;border-radius:12px;background:' + bg + ';touch-action:none;overflow:hidden;padding:0'; document.body.appendChild(b); return b; };
   const py = mk('peeBtn', 'URINE<div style="height:5px;background:#333;margin:2px 8px 0"><div id="peeBar" style="height:5px;width:50%;background:#fff"></div></div>', '51%', 'rgba(210,180,0,.85)');
   const br = mk('brBtn', 'EXCRÉMENT<div style="height:5px;background:#333;margin:2px 8px 0"><div id="pooBar" style="height:5px;width:60%;background:#fff"></div></div>', '64%', 'rgba(110,64,20,.9)');
