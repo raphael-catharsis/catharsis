@@ -395,7 +395,7 @@ class Game {
   }
   reset() {
     this.player = new Fighter(200, 300, C.PLAYER_HP, false);
-    this.prints = []; this.enemies = []; this.corpses = []; this.spawnTimer = 1; this.splats = []; this.drops = []; this.booms = []; this.chunks = []; this.bullets = []; this.bloodLevel = 0; this.bloodShown = 0;
+    if (typeof BAKE !== 'undefined' && BAKE) { BAKE.c = {}; BAKE.wall = []; } this.prints = []; this.enemies = []; this.corpses = []; this.spawnTimer = 1; this.splats = []; this.drops = []; this.booms = []; this.chunks = []; this.bullets = []; this.bloodLevel = 0; this.bloodShown = 0;
     this.score = 0; this.wave = 0; this.gameOver = false; this.time = 0; this.streak = 0; this.streakTier = 0; this.hurtFlash = 0; this.streakT = 0;
     this.cooldownUntil.fill(0); this.tokens = 0; this.owned = {}; this.kills = 0; this.weapon = null; this.dura = 0;
   }
@@ -574,6 +574,7 @@ class Game {
     this.bloodLevel = Math.min(BLOOD_MAX, this.bloodLevel + BLOOD_PER_HIT * amount);
     for (let i = 0, nd = Math.ceil(45 * amount * PERF.q); i < nd && this.drops.length < 900 * PERF.q + 100; i++) this.drops.push({ x: f.x, y: f.y, z: f.z + 30 + ri(30), vx: dir * (40 + ri(160)) + (rnd() - 0.5) * 80, vy: (rnd() - 0.5) * 300, vz: 80 + ri(220), r: 2 + rnd() * 3, color: 0, src: f });
     if (f.isEnemy) { f.jets = f.jets || []; f.jets.push({ life: 1.4 + rnd() * 1.2, z: 22 + ri(50), dir: rnd() < 0.7 ? dir : -dir, ph: rnd() * 6, pw: 0.8 + rnd() * 0.8 }); if (f.jets.length > 6) f.jets.shift(); }
+    if (typeof BAKE !== 'undefined' && BAKE) for (let i = 0, nw = Math.ceil(3 * amount); i < nw; i++) { BAKE.wall.push({ x: f.x + dir * (20 + ri(280)) + (rnd() - 0.5) * 120, y: GROUND_TOP - 36 - ri(150), r: 2.5 + Math.pow(rnd(), 1.6) * 13 * Math.min(1.6, 0.6 + amount * 0.5), dr: 6 + ri(40) }); if (BAKE.wall.length > 1500) BAKE.wall.shift(); }
     this.addSplat(f.x + dir * 8, f.y, 10 + ri(10) * amount);
     for (let i = 0; i < 7; i++) this.addSplat(f.x + dir * (15 + ri(130)) + (rnd() - 0.5) * 60, f.y + ri(130) - 65, 4 + ri(9));
     const zone = rnd(); let lo, hi, zi;
@@ -638,7 +639,7 @@ class Game {
     let wet = false; for (let i = this.splats.length - 1; i >= 0 && i > this.splats.length - 260; i--) { const s = this.splats[i]; if (Math.abs(s.x - p.x) < s.r && Math.abs(s.y - p.y) < s.r * 0.5 + 6) { wet = true; break; } }
     if (wet) p.wet = 1; if (!(p.wet > 0.05)) return; p.wet -= 0.028; { const pv = p.lpB && Math.hypot(p.lpB.x - p.x, p.lpB.y - p.y) < 30 ? p.lpB : null; p.lpB = { x: p.x, y: p.y, a: p.wet + 0.25, s: 0, prev: pv }; this.prints.push(p.lpB); } if (this.prints.length > 1500) this.prints.shift();
   }
-  addSplat(x, y, r) { r = Math.min(70, r * (0.45 + Math.pow(Math.random(), 1.6) * 1.5)); this.splats.push({ x, y: clamp(y + (rnd() - 0.5) * 14, GROUND_TOP - 25, VIEW_H - 4), r, seed: ri(1000) }); while (this.splats.length > Math.max(250, 600 * PERF.q)) this.splats.shift(); }
+  addSplat(x, y, r) { r = Math.min(70, r * (0.45 + Math.pow(Math.random(), 1.6) * 1.5)); this.splats.push({ x, y: clamp(y + (rnd() - 0.5) * 14, GROUND_TOP - 25, VIEW_H - 4), r, seed: ri(1000) }); while (this.splats.length > Math.max(250, 600 * PERF.q)) bakeSplat(this.splats.shift()); }
   updateDrops(dt) {
     for (let i = this.booms.length - 1; i >= 0; i--) { const b = this.booms[i]; b.t += dt; if (b.t > 0.7) this.booms.splice(i, 1); }
     for (let i = this.drops.length - 1; i >= 0; i--) {
@@ -955,6 +956,21 @@ function drawChunks(c, g) {
   }
 }
 
+var BAKE = { c: {}, wall: [] }; const BCW = 1024;
+function bakeSplat(s) {   // le sang au sol est permanent : les vieilles taches sont figees dans des blocs de 1024 px
+  const yt = GROUND_TOP - 40, h = VIEW_H - yt + 8;
+  for (let ci = Math.floor((s.x - s.r * 2) / BCW); ci <= Math.floor((s.x + s.r * 2) / BCW); ci++) {
+    let b = BAKE.c[ci]; if (!b) { const cv = document.createElement('canvas'); cv.width = BCW; cv.height = h; b = BAKE.c[ci] = { cv: cv, g: cv.getContext('2d') }; const ks = Object.keys(BAKE.c); if (ks.length > 60) delete BAKE.c[ks[0]]; }
+    b.g.save(); b.g.translate(-ci * BCW, -yt); drawSplat(b.g, s); b.g.restore();
+  }
+}
+function drawBaked(c, camX, viewW) { const yt = GROUND_TOP - 40; for (let ci = Math.floor(camX / BCW); ci <= Math.floor((camX + viewW) / BCW); ci++) { const b = BAKE.c[ci]; if (b) c.drawImage(b.cv, ci * BCW, yt); } }
+function drawWallSplats(c, camX, viewW) {
+  const w = BAKE.wall; if (!w.length) return;
+  for (let pass = 0; pass < 2; pass++) { c.fillStyle = pass ? tc(142,12,20,.9) : tc(64,4,10,.85); c.beginPath(); const k = pass ? 0.85 : 1.1;
+    for (const s of w) { if (s.x < camX - 40 || s.x > camX + viewW + 40) continue; c.moveTo(s.x + s.r * k, s.y); c.arc(s.x, s.y, s.r * k, 0, 7); c.rect(s.x - s.r * 0.18 * k, s.y, s.r * 0.36 * k, s.dr * k); c.moveTo(s.x + s.r * 0.3, s.y + s.dr * k); c.arc(s.x, s.y + s.dr * k, s.r * 0.3 * k, 0, 7); }
+    c.fill(); }
+}
 function drawSplatsOld(c, sp, cut, camX, viewW) {   // v69 : les vieilles taches sont dessinees par lots (beaucoup moins d'appels)
   for (let pass = 0; pass < 3; pass++) {
     const k = pass === 0 ? 1.12 : pass === 1 ? 1 : 0.68;
@@ -1081,6 +1097,7 @@ function drawWorld(c, g, camX, viewW) {
     for (let x = Math.floor(camX / 80) * 80; x < camX + viewW; x += 80) fr(c, x, GROUND_TOP - 30, x + 2, VIEW_H);
   }
   if (gI()) { if (R.persp) { try { drawGroundPersp(c, camX, viewW); } catch (e) { drawGroundImg(c, camX, viewW); } } else drawGroundImg(c, camX, viewW); }
+  drawWallSplats(c, camX, viewW); drawBaked(c, camX, viewW);
   { const sp = g.splats, n = sp.length, cut = Math.max(0, n - 250); if (cut > 0) drawSplatsOld(c, sp, cut, camX, viewW);
     for (let i = cut; i < n; i++) { const s = sp[i]; if (s.x > camX - 60 && s.x < camX + viewW + 60) drawSplat(c, s); } }
   if (typeof drawGooGround === 'function') drawGooGround(c, g, camX, viewW);
@@ -1170,7 +1187,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v79';
+const VERSION = 'v80';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
