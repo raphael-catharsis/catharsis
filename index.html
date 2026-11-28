@@ -1083,11 +1083,16 @@ function drawWorld(c, g, camX, viewW) {
     for (let i = cut; i < n; i++) { const s = sp[i]; if (s.x > camX - 60 && s.x < camX + viewW + 60) drawSplat(c, s); } }
   if (typeof drawGooGround === 'function') drawGooGround(c, g, camX, viewW);
   { const nw = performance.now() / 1000; for (let i = g.prints.length - 1; i >= 0; i--) { const q = g.prints[i]; if (!q.t) q.t = nw; if (nw - q.t > 150) g.prints.splice(i, 1); } }
-  { const nw = performance.now() / 1000; c.lineWidth = 7; c.lineCap = 'butt';
-    for (const f of g.prints) { if (f.x < camX - 40 || f.x > camX + viewW + 40) continue; const col = f.col ? (f.col === '#E0CC30' ? GC.y : GC.b) : th('#6A000C');
-      c.globalAlpha = Math.max(0, Math.min(1, f.a) * (1 - (nw - f.t) / 150)); c.fillStyle = col; c.strokeStyle = col;
-      if (f.prev) { c.beginPath(); c.moveTo(f.prev.x, f.prev.y); c.lineTo(f.x, f.y); c.stroke(); } else ell(c, f.x - 3.5, f.y - 3.5, f.x + 3.5, f.y + 3.5); }
-    c.globalAlpha = 1; }
+  { const nw = performance.now() / 1000; c.save(); c.scale(1, 0.5); c.lineCap = 'butt';   /* ecrase comme le plancher : la trainee est posee sur le sol */
+    const vis = [];
+    for (const f of g.prints) { if (f.x < camX - 40 || f.x > camX + viewW + 40) continue; f.al = Math.max(0, Math.min(1, f.a) * (1 - (nw - f.t) / 150)) * 0.88; vis.push(f); }
+    for (const f of vis) { const col = f.col ? (f.col === '#E0CC30' ? GC.y : GC.b) : th('#6A000C'); c.strokeStyle = col; c.fillStyle = col;
+      c.globalAlpha = f.al; if (f.prev) { c.lineWidth = 13; c.beginPath(); c.moveTo(f.prev.x, f.prev.y * 2); c.lineTo(f.x, f.y * 2); c.stroke(); } else { c.beginPath(); c.ellipse(f.x, f.y * 2, 6.5, 6.5, 0, 0, 7); c.fill(); } }
+    c.strokeStyle = '#fff'; c.lineWidth = 2.5;   /* reflet de flaque */
+    for (const f of vis) if (f.prev) { c.globalAlpha = f.al * 0.28; c.beginPath(); c.moveTo(f.prev.x, f.prev.y * 2 - 3); c.lineTo(f.x, f.y * 2 - 3); c.stroke(); }
+    c.strokeStyle = '#000'; c.lineWidth = 1.4;   /* bord sombre */
+    for (const f of vis) if (f.prev) { c.globalAlpha = f.al * 0.22; c.beginPath(); c.moveTo(f.prev.x, f.prev.y * 2 + 6); c.lineTo(f.x, f.y * 2 + 6); c.stroke(); }
+    c.restore(); c.globalAlpha = 1; }
   drawChunks(c, g);
   for (const cp of g.corpses) if (cp.x > camX - 80 && cp.x < camX + viewW + 80) drawFighter(c, cp, g.time);
   const all = g.enemies.concat([g.player]).sort((a, b) => a.y - b.y);
@@ -1163,7 +1168,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v76';
+const VERSION = 'v77';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
