@@ -685,7 +685,7 @@ function pI() { return R.playerImg || R.classic ? R.playerImg : (ckP = ckP || ck
 function eI() { return R.enemyImg || R.classic ? R.enemyImg : (ckE = ckE || ckr(48, 90, 8, '#ffe0e0', '#c09090')); }
 function bI() { return R.bgImg || R.classic ? R.bgImg : (ckB = ckB || ckr(800, 400, 400, '#7FB2E5', '#7FB2E5')); }
 function gI() { return R.groundImg || R.classic ? R.groundImg : (ckG = ckG || ckr(64, 64, 32, '#C9A66B', '#BF9C60')); }
-const R = { persp: true, classic: false, weaponImg: null, weaponScale: 1, playerImg: null, enemyImg: null, bgImg: null, groundImg: null, transparentBg: false, SPRITE: 90 };
+const R = { persp: true, classic: false, weaponImg: null, weaponScale: 1, playerImg: null, enemyImg: null, bgImg: null, groundImg: null, groundCover: false, transparentBg: false, SPRITE: 90 };
 const Q = 2; // resolution des sprites
 const spr = document.createElement('canvas'); spr.width = 220 * Q; spr.height = 150 * Q; const sc = spr.getContext('2d');
 const PX = 110, PY = 112; // pivot (pieds) dans le canevas sprite, en unites
@@ -1017,7 +1017,17 @@ function drawBoom(c, b) {
   }
 }
 
+let GPR = { img: null, cv: null };
+function gPair(img) { if (GPR.img !== img) { const cv = document.createElement('canvas'); cv.width = img.width * 2; cv.height = img.height; const g = cv.getContext('2d'); g.drawImage(img, 0, 0); g.save(); g.translate(img.width * 2, 0); g.scale(-1, 1); g.drawImage(img, 0, 0); g.restore(); GPR.img = img; GPR.cv = cv; } return GPR.cv; }
+function coverTileW(img, viewW) { return Math.max(viewW * 1.1, img.width / img.height * (VIEW_H - (GROUND_TOP - 30))); }
+function drawGroundCover(c, camX, viewW) {
+  const img = gI(), pr = gPair(img), y0 = GROUND_TOP - 30, H = VIEW_H - y0, Wt = coverTileW(img, viewW), P = Wt * 2;
+  c.save(); c.beginPath(); c.rect(camX, y0, viewW, H); c.clip();
+  for (let x = Math.floor(camX / P) * P; x < camX + viewW; x += P) c.drawImage(pr, x, y0, P + 0.6, H);
+  c.restore(); c.fillStyle = 'rgba(0,0,0,.33)'; fr(c, camX, y0, camX + viewW, y0 + 3);
+}
 function drawGroundImg(c, camX, viewW) {
+  if (R.groundCover) return drawGroundCover(c, camX, viewW);
   const img = gI(), k = 110 / img.width, tw = 110, th = img.height * k;
   c.save(); c.beginPath(); c.rect(camX, GROUND_TOP - 30, viewW, VIEW_H - (GROUND_TOP - 30)); c.clip();
   for (let y = GROUND_TOP - 30; y < VIEW_H; y += th) for (let x = Math.floor(camX / tw) * tw; x < camX + viewW; x += tw) c.drawImage(img, x, y, tw + 0.5, th + 0.5);
@@ -1025,13 +1035,15 @@ function drawGroundImg(c, camX, viewW) {
 }
 let GP = { key: null, cv: null, rows: [] };
 function drawGroundPersp(c, camX, viewW) {
-  const img = gI(); if (!img) return; const y0 = GROUND_TOP - 30, yb = VIEW_H, band = 2, yh = y0 - 150, Hb = yb - yh, tau = 0.6, cc = Hb * Hb / tau, tw = 110, k = tw / img.width, vw = Math.round(viewW), key = vw;
+  const img = gI(); if (!img) return; const y0 = GROUND_TOP - 30, yb = VIEW_H, band = 2, yh = y0 - 150, Hb = yb - yh, tau = 0.6, cc = Hb * Hb / tau, vw = Math.round(viewW), cov = !!R.groundCover, tw = cov ? coverTileW(img, vw) * 2 : 110, k = tw / img.width * (cov ? 2 : 1), key = vw + (cov ? 'c' : 'n');
   if (GP.img !== img || GP.key !== key) {
-    GP.img = img; GP.key = key; const Wd = vw + tw + 4, n = Math.ceil((yb - y0) / band), cv = document.createElement('canvas'); cv.width = Wd; cv.height = n * band; const g = cv.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    GP.img = img; GP.key = key; const Wd = vw + tw * 1.05 + 8, n = Math.ceil((yb - y0) / band), cv = document.createElement('canvas'); cv.width = Wd; cv.height = n * band; const g = cv.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    const Zmin = cc / (yb - yh), Zmax = cc / (y0 - yh);
     const dbl = document.createElement('canvas'); dbl.width = img.width; dbl.height = img.height * 2; const dg = dbl.getContext('2d'); dg.drawImage(img, 0, 0); dg.drawImage(img, 0, img.height);
     GP.rows = [];
     for (let i = 0; i < n; i++) {
       const y = y0 + i * band, ym = y + band / 2, s = (ym - yh) / Hb, P = tw * s, Z = cc / (ym - yh), dZ = cc / ((ym - yh) * (ym - yh)) * band;
+      if (cov) { const v = (Zmax - Z) / (Zmax - Zmin) * img.height, sh = Math.max(1, dZ / (Zmax - Zmin) * img.height); for (let x = 0; x < Wd; x += P) g.drawImage(gPair(img), 0, Math.max(0, Math.min(img.height - sh, v)), img.width * 2, sh, x, i * band, P + 0.6, band + 0.4); GP.rows.push({ y: y, P: P, s: s }); continue; }
       let v = (Z / k) % img.height, sh = Math.min(img.height, Math.max(1, dZ / k)); if (v + sh > img.height * 2) v = 0;
       for (let x = 0; x < Wd; x += P) g.drawImage(dbl, 0, v, img.width, sh, x, i * band, P + 0.6, band + 0.4);
       GP.rows.push({ y: y, P: P, s: s });
@@ -1151,7 +1163,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v75';
+const VERSION = 'v76';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1175,9 +1187,9 @@ const SLOT_KEYS = ['perso', 'ennemi', 'decor', 'sol', 'arme'];
 function setSlot(i, img) { if (i === 0) R.playerImg = img; else if (i === 1) R.enemyImg = img; else if (i === 2) R.bgImg = img; else if (i === 4) R.weaponImg = img; else R.groundImg = img; }
 function loadImgFromURL(url) { return new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = url; }); }
 R.weaponScale = store.get('wscale', 1); R.classic = store.get('classic', false);
-for (let i = 0; i < 5; i++) { const u = store.get('img_' + SLOT_KEYS[i], null); if (u) loadImgFromURL(u).then(im => { if (im) setSlot(i, im); if (i === 3 && store.get('ground', -1) === 100 && im) R.groundImg = im; }); }
-function setGround(idx) { store.set('ground', idx); if (idx < 0) R.groundImg = null; else if (idx === 100) { const u = store.get('img_sol', null); if (u) loadImgFromURL(u).then(im => R.groundImg = im); } else R.groundImg = makeTexture(idx); }
-{ const gi = store.get('ground', -1); if (gi >= 0 && gi !== 100) R.groundImg = makeTexture(gi); }
+for (let i = 0; i < 5; i++) { const u = store.get('img_' + SLOT_KEYS[i], null); if (u) loadImgFromURL(u).then(im => { if (im) setSlot(i, im); if (i === 3 && store.get('ground', -1) === 100 && im) { R.groundImg = im; R.groundCover = true; } }); }
+function setGround(idx) { store.set('ground', idx); R.groundCover = idx === 100; if (idx < 0) R.groundImg = null; else if (idx === 100) { const u = store.get('img_sol', null); if (u) loadImgFromURL(u).then(im => { R.groundImg = im; }); } else R.groundImg = makeTexture(idx); }
+{ const gi = store.get('ground', -1); if (gi >= 0 && gi !== 100) R.groundImg = makeTexture(gi); if (gi === 100) { R.groundCover = true; const u = store.get('img_sol', null); if (u) loadImgFromURL(u).then(im => { if (im) R.groundImg = im; }); } }
 function fileToImage(file, maxD, removeBg) {
   return new Promise(ok => {
     const fr = new FileReader(); fr.onload = () => loadImgFromURL(fr.result).then(im => {
@@ -1230,7 +1242,7 @@ function askGround() {
   openPanel('Sol', b => {
     TEX_NAMES.forEach((n, i) => b.appendChild(btn(n, () => { setGround(i); closePanel(); })));
     b.appendChild(btn(R.classic ? 'Revenir au DAMIER (par defaut)' : 'Decor et persos dessines (classique)', () => { R.classic = !R.classic; store.set('classic', R.classic); closePanel(); }));
-    b.appendChild(btn('Mon image (sol)', () => pickFile('image/*', async f => { const c = await fileToImage(f, 600, false); if (!c) return; store.set('img_sol', c.toDataURL('image/png')); R.groundImg = c; store.set('ground', 100); closePanel(); })));
+    b.appendChild(btn('Mon image (sol)', () => pickFile('image/*', async f => { const c = await fileToImage(f, 900, false); if (!c) return; store.set('img_sol', c.toDataURL('image/png')); R.groundImg = c; R.groundCover = true; store.set('ground', 100); closePanel(); })));
     b.appendChild(btn(R.persp ? 'Sol en perspective : ACTIVE (appuie pour desactiver)' : 'Sol en perspective : desactive (appuie pour activer)', () => { R.persp = !R.persp; store.set('persp', R.persp); closePanel(); }));
     b.appendChild(btn('Sol par defaut', () => { setGround(-1); closePanel(); }));
   });
@@ -1337,7 +1349,7 @@ function playMyHit() {
   const s = Snd.ctx.createBufferSource(); s.buffer = myHitBuf; s.playbackRate.value = rate; const g = Snd.ctx.createGain(); const t = Snd.ctx.currentTime;
   g.gain.setValueAtTime(Snd.sfxVol * 1.6, t); g.gain.setValueAtTime(Snd.sfxVol * 1.6, t + 1.6); g.gain.linearRampToValueAtTime(0, t + 2.2); s.connect(g); g.connect(Snd.master); s.start(); s.stop(t + 2.3); myHitSrc = s; myHitG = g;
 }
-{ const oh2 = SFX.hit; SFX.hit = function (k, d, p) { if (!p) playMyHit(); oh2(k, d, p); }; }
+{ const oh2 = SFX.hit; SFX.hit = function (k, d, p) { if (store.get('hitOff', false)) return; if (!p) playMyHit(); oh2(k, d, p); }; }
 function pickCustom(kind) { sndInit(); pickFile('audio/*', async f => { try { const buf = await Snd.ctx.decodeAudioData(await f.arrayBuffer()); if (kind === 'hit') Snd.customHit = buf; else Snd.customJump = buf; closePanel(); } catch (e) { toast('Audio illisible'); } }); }
 { const oh = SFX.hit, oj = SFX.jump; SFX.hit = function (k, d, p) { if (Snd.customHit && !p) { play(Snd.customHit, 1); return; } oh(k, d, p); }; SFX.jump = function () { if (Snd.customJump) { play(Snd.customJump, 1); return; } oj(); }; }
 /* video */
@@ -1372,7 +1384,7 @@ function askVideo() {
 }
 
 /* ---- boutons du jeu (memes dispositions qu'Android) ---- */
-const LEFT = 0, RIGHT = 1, UP = 2, DOWN = 3, JUMP = 4, ATTACK = 5, LABELS = ['<', '>', '^', 'v', 'A', 'B'];
+const LEFT = 0, RIGHT = 1, UP = 2, DOWN = 3, JUMP = 4, ATTACK = 5, LABELS = ['<', '>', '^', 'v', '', ''];
 const BTN_LABELS = ['DECOR', 'ENNEMI', 'PERSO', 'DOOM', '', 'VIDEO', 'SOL', 'MUSIQUE', 'SON', 'ARME', 'SANG', 'HIT'], NB = 0;
 const bxy = [], pressed = new Array(6).fill(false); let br, dpx, dpy, pickX, pickY, pickR, pickStep;
 function bxOf(i) { return pickX - i * pickStep; } function byOf(i) { return pickY; }
@@ -1380,7 +1392,7 @@ function layout(w, h) {
   pickR = h * 0.05; pickStep = pickR * 2.1; pickX = w - pickR * 2.4; pickY = pickR * 1.3; br = h * 0.11;
   const cx = br * 2.8, cy = h - br * 2.8; dpx = cx; dpy = cy;
   bxy[LEFT] = [cx - br * 1.7, cy]; bxy[RIGHT] = [cx + br * 1.7, cy]; bxy[UP] = [cx, cy - br * 1.7]; bxy[DOWN] = [cx, cy + br * 1.7];
-  bxy[JUMP] = [w - br * 1.6, h - br * 5.6]; bxy[ATTACK] = [w - br * 3.9, h - br * 3.5];   /* remontes : le badge Netlify occupe le bas a droite */
+  bxy[JUMP] = [w - br * 1.6, h - br * 2.3]; bxy[ATTACK] = [w - br * 3.9, h - br * 1.5];   /* remontes : le badge Netlify occupe le bas a droite */
 }
 function drawDpad(c) {
   const a = br * .95, L = br * 2.5, arms = [[-L, -a, -a, a], [a, -a, L, a], [-a, -L, a, -a], [-a, a, a, L]], ids = [LEFT, RIGHT, UP, DOWN];
@@ -1771,8 +1783,8 @@ function drawGooGround(c, g, camX, viewW) {
   const dw = drawWorld;
   drawWorld = function (c, g, camX, viewW) { dw(c, g, camX, viewW);  if (g.goo) for (const o of g.goo) { c.fillStyle = o.type === 'y' ? GC.y : GC.b; const r = o.jet ? 2 : 3 + 3.5 * o.sz; c.fillRect(o.x - r, o.y - o.z - r, r * 2, r * 2); } };
   const mk = (id, txt, top, bg) => { const b = document.createElement('button'); b.id = id; b.innerHTML = txt; b.style.cssText = 'position:fixed;right:2.6vw;top:' + top + ';z-index:5;width:92px;height:42px;font:bold 12px sans-serif;color:#fff;border:2px solid #fff;border-radius:12px;background:' + bg + ';touch-action:none;overflow:hidden;padding:0'; document.body.appendChild(b); return b; };
-  const py = mk('peeBtn', '<span style="font-size:17px">X</span><div style="height:5px;background:#333;margin:2px 8px 0"><div id="peeBar" style="height:5px;width:50%;background:#fff"></div></div>', '51%', 'rgba(210,180,0,.85)');
-  const br = mk('brBtn', '<span style="font-size:17px">Y</span><div style="height:5px;background:#333;margin:2px 8px 0"><div id="pooBar" style="height:5px;width:60%;background:#fff"></div></div><div style="height:3px;background:#333;margin:1px 8px 0"><div id="pooCh" style="height:3px;width:0;background:#FFB030"></div></div>', '64%', 'rgba(110,64,20,.9)');
+  const py = mk('peeBtn', '<div style="height:5px;background:#333;margin:2px 8px 0"><div id="peeBar" style="height:5px;width:50%;background:#fff"></div></div>', '33%', 'rgba(210,180,0,.85)');
+  const br = mk('brBtn', '<div style="height:5px;background:#333;margin:2px 8px 0"><div id="pooBar" style="height:5px;width:60%;background:#fff"></div></div><div style="height:3px;background:#333;margin:1px 8px 0"><div id="pooCh" style="height:3px;width:0;background:#FFB030"></div></div>', '46%', 'rgba(110,64,20,.9)');
   const stop = e => { e.stopPropagation(); e.preventDefault(); };
   py.addEventListener('pointerdown', e => { stop(e); if (GOO.gauge <= 0) { toast('Plus de pipi: bois une bouteille jaune au sol'); return; } GOO.held = true; });
   window.__peeDown = () => { if (GOO.gauge <= 0) { toast('Plus de pipi: bois une bouteille jaune au sol'); return; } GOO.held = true; };
@@ -1906,7 +1918,7 @@ function netLoad(u, cb) { if (!u) { cb(null); return; } const im = new Image(); 
 function netSkinSet(f, im) { try { Object.defineProperty(f, 'skinImg', { value: im, writable: true, enumerable: false, configurable: true }); } catch (e) { f.skinImg = im; } }
 function netSend(m) { try { const c = NET.conn; if (c && c.open) c.send(m); } catch (e) { } }
 function netSendSkin() { netSend({ t: 'skin', u: netToURL(R.playerImg, 160, 'image/png') }); }
-function netSendLook() { if (NET.role !== 'host') return; NET.lk = { b: R.bgImg, g: R.groundImg, e: R.enemyImg }; netSend({ t: 'look', b: netToURL(R.bgImg, 800, 'image/jpeg', 0.6), g: netToURL(R.groundImg, 400, 'image/jpeg', 0.6), e: netToURL(R.enemyImg, 160, 'image/png') }); }
+function netSendLook() { if (NET.role !== 'host') return; NET.lk = { b: R.bgImg, g: R.groundImg, e: R.enemyImg }; netSend({ t: 'look', gc: R.groundCover ? 1 : 0, b: netToURL(R.bgImg, 800, 'image/jpeg', 0.6), g: netToURL(R.groundImg, 400, 'image/jpeg', 0.6), e: netToURL(R.enemyImg, 160, 'image/png') }); }
 function netCode() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let s = ''; for (let i = 0; i < 4; i++) s += A[Math.floor(Math.random() * A.length)]; return s; }
 function netMsg(t) { const e = document.getElementById('netMsg'); if (e) e.textContent = t; const b = document.getElementById('netBtn'); if (b) b.textContent = NET.on ? (NET.role === 'host' ? 'ONLINE: J2 CONNECTE' : 'ONLINE: CONNECTE') : (NET.code && NET.role === 'host' ? 'ONLINE: CODE ' + NET.code : 'ONLINE'); }
 function netClose() { try { if (NET.conn) NET.conn.close(); } catch (e) { } try { if (NET.peer) NET.peer.destroy(); } catch (e) { } NET.conn = null; NET.peer = null; NET.on = false; NET.role = null; NET.code = ''; }
@@ -1945,7 +1957,7 @@ function netJoin(code) {
 function netData(m) {
   if (!m) return;
   if (m.t === 'skin') { netLoad(m.u, im => { NET.skin = im; if (NET.role === 'host' && game.player2) netSkinSet(game.player2, im); }); return; }
-  if (m.t === 'look') { if (NET.role === 'guest') { netLoad(m.b, im => { R.bgImg = im; }); netLoad(m.g, im => { R.groundImg = im; }); netLoad(m.e, im => { R.enemyImg = im; }); } return; }
+  if (m.t === 'look') { if (NET.role === 'guest') { R.groundCover = !!m.gc; netLoad(m.b, im => { R.bgImg = im; }); netLoad(m.g, im => { R.groundImg = im; }); netLoad(m.e, im => { R.enemyImg = im; }); } return; }
   if (NET.role === 'host') { if (m.t === 'in') NET.rin = m; else if (m.t === 'poo') { if (NET.pooQ.length < 6) NET.pooQ.push(m.pw || 1); } }
   else if (m.t === 's') netGuestApply(game, m);
 }
@@ -2210,9 +2222,12 @@ function pmTick(now) {   // appele a chaque image : detecte un PC lent (images >
         item('Sol : textures / mon image', () => askGround()), item('Reinitialiser (tout en damier)', resetImages));
     },
     SON: d => {
-      d.append(item('Sons de coup (Son 1, Son 2, ajouter)', () => askSoundboard()), item('Musique', () => askMusic()), item('Volumes et autres sons', () => askSound()));
+      const off = store.get('hitOff', false), sel = store.get('hitSel', 0);
+      const pick = (nm, k) => item((!off && sel === k ? '> ' : '') + nm + (!off && sel === k ? ' <' : ''), () => { store.set('hitOff', false); store.set('hitSel', k); myHitBuf = null; loadMyHit.tried = 0; sndInit(); loadMyHit().then(() => { playMyHit.last = 0; playMyHit(); }); });
+      d.append(pick('Son 1', 0), pick('Son 2', 1), pick('Son 3', 6), item((off ? '> ' : '') + 'Son off' + (off ? ' <' : ''), () => { store.set('hitOff', true); }),
+        item('Importer un son', () => pickFile('audio/*', f => { if (f.size > 1500000) { toast('Fichier trop gros (max 1,5 Mo)'); return; } const r = new FileReader(); r.onload = () => { const l = sbUserList(); l.push({ name: f.name.slice(0, 24), b64: r.result.split(',')[1] }); store.set('sbUser', l); store.set('hitOff', false); store.set('hitSel', 10 + l.length); myHitBuf = null; loadMyHit.tried = 0; sndInit(); loadMyHit().then(() => { playMyHit.last = 0; playMyHit(); }); toast('Son importe'); }; r.readAsDataURL(f); })));
     },
-    VIDEO: d => { d.append(item('Video de fond (lien YouTube)', () => askVideo())); },
+    VIDEO: d => { d.append(item('Video de fond (lien YouTube)', () => askVideo()), item('Musique de fond', () => askMusic()), item('Volumes et autres sons', () => askSound())); },
     SPECIAL: d => {
       const tk = game.tokens || 0;
       d.append(item('Crotte geante (30 tokens)' + (tk >= 30 ? '' : ' - pas assez'), () => doSpecial('poo')), item('Jet d\'urine surpuissant (40 tokens)' + (tk >= 40 ? '' : ' - pas assez'), () => doSpecial('pee')), item('Tokens : ' + tk, () => { }));
