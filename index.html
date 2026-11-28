@@ -1212,7 +1212,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v90';
+const VERSION = 'v91';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -2428,7 +2428,7 @@ const frenMode = () => store.get('frenMode', 1);   // 0 aucun, 1 doux, 2 fort
   Object.defineProperty(playMyHit, 'combo', { get() { return FREN.v * 100; }, set(v) { } });
   const gv = Snd.sfxVol; void gv;
   const oUpd = Game.prototype.update; FREN.k0 = 0; FREN.ks = 0;
-  Game.prototype.update = function (dt) { FREN.v = Math.max(0, FREN.v - dt * 0.5); if (FREN.v === 0) FREN.ks = 0; frenFx(dt); const r = oUpd.call(this, dt); const k = this.kills || 0; if (k > FREN.k0 && FREN.v >= 0.4) { for (let i = FREN.k0; i < k && i < FREN.k0 + 3; i++) frenReward(); } FREN.k0 = k; return r; };
+  Game.prototype.update = function (dt) { FREN.v = Math.max(0, FREN.v - dt * 0.5); if (FREN.v === 0) FREN.ks = 0; frenFx(dt); const r = oUpd.call(this, dt); const k = this.kills || 0; if (k > FREN.k0) { for (let i = FREN.k0; i < k && i < FREN.k0 + 3; i++) { frenImpact(); if (FREN.v >= 0.4) frenReward(); } } frenTunnel(dt); FREN.k0 = k; return r; };
   const sm = Game.prototype.speedMul; Game.prototype.speedMul = function () { return sm.call(this) * (1 + 0.45 * FREN.v); };
   const ch = Game.prototype.chaos; Game.prototype.chaos = function () { return Math.min(1.9, ch.call(this) + 0.6 * FREN.v); };
 }
@@ -2467,4 +2467,65 @@ function bladeSound() {
   for (let i = 0; i < n; i++) d[i] = (r() * 2 - 1) * Math.pow(1 - i / n, 1.6);
   const s = c.createBufferSource(); s.buffer = buf; const hp = c.createBiquadFilter(); hp.type = 'bandpass'; hp.Q.value = 1.4; hp.frequency.setValueAtTime(1800 + r() * 800, t); hp.frequency.exponentialRampToValueAtTime(7000 + r() * 1500, t + 0.12);
   const g = c.createGain(); g.gain.value = v * 1.1; s.connect(hp); hp.connect(g); g.connect(Snd.master); s.start(t);
-  const ring = 2300 + r() * 5
+  const ring = 2300 + r() * 500;
+  [1, 1.51, 2.33].forEach((m, i) => { const o = c.createOscillator(), og = c.createGain(); o.type = 'sine'; o.frequency.value = ring * m; og.gain.setValueAtTime(v * 0.22 / (i + 1), t + 0.02); og.gain.exponentialRampToValueAtTime(0.001, t + 0.3 + 0.1 * r()); o.connect(og); og.connect(Snd.master); o.start(t + 0.02); o.stop(t + 0.55); });
+}
+
+// ---- v90 : progression de run: ennemis plus gros/agressifs, tokens gardes a la mort, XP persistante ----
+const END_X = 6000;
+function uPrice(d) { return Math.max(1, Math.ceil(d.unlock * (1 - Math.min(0.5, store.get('xp', 0) / 1000)))); }
+function runProg(g) { const x = g && g.player ? Math.max(0, g.player.x - 200) : 0; return Math.max(0, Math.min(1, (x / END_X) * 0.6 + ((g && g.kills) || 0) / 150 * 0.4)); }
+FREN.maxX = 0; FREN.endHit = false; FREN.dead = false;
+{
+  const upd2 = Game.prototype.update, rs = Game.prototype.reset, sm2 = Game.prototype.speedMul, ch2 = Game.prototype.chaos;
+  Game.prototype.update = function (dt) {
+    const r = upd2.call(this, dt); if (NET.on && NET.role === 'guest') return r;
+    FREN.maxX = Math.max(FREN.maxX, this.player.x - 200);
+    if (!FREN.endHit && FREN.maxX >= END_X) { FREN.endHit = true; this.notice = 'FIN DU PARCOURS ATTEINTE : XP x3 a ta mort'; this.noticeT = 4; }
+    if (this.gameOver && !FREN.dead) { FREN.dead = true; const xp = Math.floor(FREN.maxX / 100 + (this.kills || 0) / 5) * (FREN.endHit ? 3 : 1), tot = store.get('xp', 0) + xp; store.set('xp', tot); toast('XP +' + xp + ' (total ' + tot + '). Tokens gardes.'); }
+    return r;
+  };
+  Game.prototype.reset = function () { const keep = this.gameOver ? this.tokens || 0 : 0; const o = rs.apply(this, arguments); this.tokens = keep; FREN.maxX = 0; FREN.endHit = false; FREN.dead = false; return o; };
+  Game.prototype.speedMul = function () { return sm2.call(this) * (1 + 0.3 * runProg(this)); };
+  Game.prototype.chaos = function () { return Math.min(2, ch2.call(this) + 0.3 * runProg(this)); };
+  const dfb = drawFighter;
+  drawFighter = function (c, f, t) {
+    if (f.isEnemy && !f.dead()) { if (f.big === undefined) f.big = 1 + runProg(game) * 0.6 * (0.7 + 0.3 * Math.random()); }
+    if (f.isEnemy && f.big > 1.02) { c.save(); c.translate(f.x, f.y); c.scale(f.big, f.big); c.translate(-f.x, -f.y); try { return dfb(c, f, t); } finally { c.restore(); } }
+    return dfb(c, f, t);
+  };
+}
+
+// ---- v91 : son d'impact a chaque kill (reverb + delay, distorsion croissante avec la serie) ----
+let dlyNode = null;
+function frenImpact() {
+  try {
+    if (!Snd.ctx || !Snd.ready) return; const c = Snd.ctx, t = c.currentTime, ks = FREN.ks, dist = Math.min(1, ks / 14);
+    const o = c.createOscillator(), og = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(190, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.16); og.gain.setValueAtTime(Snd.sfxVol * 1.0, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+    const n = Math.floor(c.sampleRate * 0.05), nb = c.createBuffer(1, n, c.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < n; i++) nd[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2); const ns = c.createBufferSource(); ns.buffer = nb; const ng = c.createGain(); ng.gain.value = Snd.sfxVol * 0.8;
+    const ws = c.createWaveShaper(), k = 1 + dist * 60, cur = new Float32Array(512); for (let i = 0; i < 512; i++) { const x = i / 256 - 1; cur[i] = Math.tanh(x * k) / Math.tanh(k) * (1 - 0.15 * dist); } ws.curve = cur; ws.oversample = '2x';
+    const mix = c.createGain(); mix.gain.value = 1 / (1 + dist * 0.6); o.connect(og); og.connect(ws); ns.connect(ng); ng.connect(ws); ws.connect(mix); mix.connect(Snd.master);
+    if (!verbIn) frenVerbInit(); if (verbIn) { const s = c.createGain(); s.gain.value = 0.55; mix.connect(s); s.connect(verbIn); }
+    if (!dlyNode) { const d = c.createDelay(1), fb = c.createGain(), wet = c.createGain(); d.delayTime.value = 0.19; fb.gain.value = 0.38; wet.gain.value = 0.5; dlyNode = c.createGain(); dlyNode.connect(d); d.connect(fb); fb.connect(d); d.connect(wet); wet.connect(Snd.master); }
+    mix.connect(dlyNode); o.start(t); o.stop(t + 0.3); ns.start(t);
+  } catch (e) { }
+}
+function frenVerbInit() { try { const c = Snd.ctx, n = Math.floor(c.sampleRate * 1.3), buf = c.createBuffer(2, n, c.sampleRate); for (let ch = 0; ch < 2; ch++) { const d = buf.getChannelData(ch); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.6); } const cv = c.createConvolver(); cv.buffer = buf; verbIn = c.createGain(); verbIn.gain.value = 0; verbIn.connect(cv); const wet = c.createGain(); wet.gain.value = 1.2; cv.connect(wet); wet.connect(Snd.master); } catch (e) { } }
+// ---- vision en tunnel: vignette + particules qui se referment vers le centre ----
+let tunCv = null, tunP = [];
+function frenTunnel(dt) {
+  const m = frenMode(); if (!tunCv) { tunCv = document.createElement('canvas'); tunCv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:2;pointer-events:none'; document.body.appendChild(tunCv); }
+  const t = Math.min(1, FREN.ks / 20) * Math.min(1, FREN.v * 1.5) * (m === 2 ? 1 : 0.65);
+  FREN.tun = (FREN.tun || 0) + (t - (FREN.tun || 0)) * Math.min(1, dt * 4);
+  const W = tunCv.width = Math.max(1, Math.floor(innerWidth / 3)), H = tunCv.height = Math.max(1, Math.floor(innerHeight / 3)), g = tunCv.getContext('2d'); g.clearRect(0, 0, W, H);
+  if (!m || FREN.tun < 0.02 || paused) { tunP.length = 0; return; }
+  const k = FREN.tun, diag = Math.hypot(W, H) / 2, r0 = diag * (1 - 0.6 * k), gr = g.createRadialGradient(W / 2, H / 2, r0 * 0.55, W / 2, H / 2, diag);
+  gr.addColorStop(0, 'rgba(20,0,0,0)'); gr.addColorStop(1, 'rgba(20,0,0,' + (0.7 * k).toFixed(2) + ')'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  const want = Math.min(90, Math.floor(110 * k));
+  while (tunP.length < want) { const a = Math.random() * 6.283, d = diag * (0.9 + Math.random() * 0.2); tunP.push({ a, d, s: 0.6 + Math.random() * 1.6, v: 0.25 + Math.random() * 0.5 }); }
+  if (tunP.length > want) tunP.length = want;
+  for (const p of tunP) { p.d -= dt * diag * p.v * (0.6 + k); p.a += dt * 0.5; if (p.d < r0 * 0.6) { p.d = diag * (0.95 + Math.random() * 0.2); p.a = Math.random() * 6.283; } if (p.d > r0 * 0.7) { g.fillStyle = Math.random() < 0.15 ? 'rgba(255,255,255,0.55)' : 'rgba(150,10,20,0.6)'; g.beginPath(); g.arc(W / 2 + Math.cos(p.a) * p.d, H / 2 + Math.sin(p.a) * p.d * 0.75, p.s, 0, 7); g.fill(); } }
+}
+
+
+</script></body></html>
