@@ -460,7 +460,7 @@ class Game {
             if (this.weapon && --this.dura <= 0) this.breakWeapon();
             if (e.comboTimer > 0) e.comboCount++; else { e.comboCount = 1; e.comboNeed = 7 + ri(6); }
             e.comboTimer = 0.95;
-            if (e.comboCount >= e.comboNeed && !e.exploded) this.explode(e, p.facing);
+            /* v63 : plus d'explosion par combo, seulement coup charge au max */
           }
         }
       }
@@ -481,7 +481,7 @@ class Game {
   say(e, cat, chance) { if (e.dead()) return; if (this.violenceT > 0 && (cat === 'greet' || cat === 'calm')) return; if ((chance === undefined ? 1 : chance) < rnd()) return; if (this.enemies.filter(z => z.say && z.say.t > 0).length >= 5) return; e.say = { txt: lineOf(cat), t: 2.2, cat }; }
   provoke(e, dir, k) {
     k = k || 1; e.talk = false; this.violenceT = 45; this.say(e, 'hit', 0.8);
-    e.hitSer = (e.hitSer || 0) + 1; if (rnd() < 0.07 || (e.hitSer >= 6 && rnd() < 0.15)) { e.ej = true; e.hitSer = 0; this.provokeEject = [e, dir]; } e.knockVx = dir * C.KNOCKBACK_SPEED * (0.8 + rnd() * 0.5) * k; e.stagT = 0.45 + rnd() * 0.3; e.lean = dir; if (e.ej) { e.knockVx = dir * 1300; e.stagT = 1.1; e.lean = dir * 1.6; e.ej = 'fly'; }
+    e.hitSer = (e.hitSer || 0) + 1; if (false) { e.ej = true; e.hitSer = 0; this.provokeEject = [e, dir]; } e.knockVx = dir * C.KNOCKBACK_SPEED * (0.8 + rnd() * 0.5) * k; e.stagT = 0.45 + rnd() * 0.3; e.lean = dir; if (e.ej) { e.knockVx = dir * 1300; e.stagT = 1.1; e.lean = dir * 1.6; e.ej = 'fly'; }
     if (e.mood === 'wander') { e.mood = e.pers === 1 ? 'fight' : e.pers === 0 ? 'flee' : 'scared'; if (e.pers === 2) e.fearT = 1.4 + rnd(); if (e.pers !== 1) setTimeout(() => this.say(e, 'fear', 0.7), 500); else setTimeout(() => this.say(e, 'fight', 0.8), 600); }
     else if (e.mood === 'scared' && e.fearT <= 0 && rnd() < 0.3) e.mood = 'flee';
     if (!e.noSpread) for (const o of this.enemies) {   // propagation : l'agitation gagne ceux qui sont proches du coup
@@ -575,7 +575,7 @@ class Game {
       if (f.wounds.length && rnd() < 0.5) { nw = f.wounds[ri(f.wounds.length)]; wx = nw.x + (rnd() - 0.5) * 0.1; wy = nw.y + (rnd() - 0.5) * 0.1; }
       for (const w of f.wounds) { const dd = Math.hypot(w.x - wx, (w.y - wy) * 0.7); if (dd < bd) { bd = dd; nw = w; } }
       if (nw && (bd < 0.16 || f.wounds.length >= 14)) { nw.n = (nw.n || 0) + 1; nw.d = Math.min(5, Math.floor(nw.n / 2)); nw.r *= 1.04; } else f.wounds.push({ x: wx, y: wy, d: 0, n: 0, r: 0.1 + rnd() * 0.05, s: ri(1000) });
-      if (f.wounds.some(w => w.d >= 5) || f.wound >= 40) { if (!f.exploded) { if (f.dead()) { const ci = this.corpses.indexOf(f); this.explode(f, dir); if (ci >= 0) this.corpses.splice(ci, 1); } else this.explode(f, dir); } } }
+      if (false && (f.wounds.some(w => w.d >= 5) || f.wound >= 40)) { if (!f.exploded) { if (f.dead()) { const ci = this.corpses.indexOf(f); this.explode(f, dir); if (ci >= 0) this.corpses.splice(ci, 1); } else this.explode(f, dir); } } }
     for (let i = 0; i < 4 * amount; i++) { if (f.stains.length >= 90) f.stains.shift(); f.stains.push([(rnd() - 0.5) * 0.8, lo + rnd() * (hi - lo), 0.04 + rnd() * 0.07, 0, 0]); }
     f.stains.push([(rnd() - 0.5) * 0.7, lo + rnd() * (hi - lo), 0.10 + rnd() * 0.08, 1, rnd() * 180]);
     if (amount >= 2 || rnd() < 0.25) f.stains.push([(rnd() - 0.5) * 0.7, lo + rnd() * (hi - lo), 0.12 + rnd() * 0.08, 2, rnd() * 180]);
@@ -1122,7 +1122,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v62';
+const VERSION = 'v63';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -2021,7 +2021,8 @@ function strikeHeavy(g, ch) {
       if (was && e.dead()) g.registerKill();
       if (g.weapon && --g.dura <= 0) g.breakWeapon();
       if (e.comboTimer > 0) e.comboCount += 2; else { e.comboCount = 2; e.comboNeed = 7 + ri(6); } e.comboTimer = 0.95;
-      if (e.comboCount >= e.comboNeed && !e.exploded && !e.dead()) g.explode(e, p.facing);
+      if (ch >= 0.97 && !e.exploded) { g.explode(e, p.facing); }   // charge max : explosion
+      else if (!e.dead()) { e.ej = 'fly'; e.knockVx = p.facing * (350 + 1100 * ch); e.stagT = 0.5 + 0.7 * ch; e.lean = p.facing * (0.8 + 0.8 * ch); }   // plus on charge, plus c'est loin
     }
   }
   STRIKE.flash = 0.25; STRIKE.fch = ch;
@@ -2030,18 +2031,20 @@ function strikeHeavy(g, ch) {
   const upP = Game.prototype.updatePlayer;
   Game.prototype.updatePlayer = function (dt) {
     const swapped = this.player === this.player2; // appel pour le joueur 2 : pas de charge
-    if (!swapped && !(NET.on && NET.role === 'guest')) {
-      if (this.attack && !this.player.dead()) STRIKE.t += dt; else { if (STRIKE.t >= STRIKE.min && !this.player.dead()) strikeHeavy(this, Math.min(1, (STRIKE.t - STRIKE.min) / (STRIKE.full - STRIKE.min))); STRIKE.t = 0; }
+    let tapNow = false, wasAtk = this.attack, gun = !!(this.weapon && this.weapon.gun);
+    if (!swapped && !(NET.on && NET.role === 'guest') && !gun) {
+      if (this.attack && !this.player.dead()) { STRIKE.t += dt; this.attack = false; }   // on charge : pas de coup normal pendant l'appui
+      else { if (STRIKE.t >= STRIKE.min && !this.player.dead()) strikeHeavy(this, Math.min(1, (STRIKE.t - STRIKE.min) / (STRIKE.full - STRIKE.min))); else if (STRIKE.t > 0 && !this.player.dead()) tapNow = true; STRIKE.t = 0; }
       if (STRIKE.flash > 0) STRIKE.flash -= dt;
-    }
-    return upP.call(this, dt);
+    } else if (!swapped) STRIKE.t = 0;
+    if (tapNow) this.attack = true;
+    try { return upP.call(this, dt); } finally { this.attack = wasAtk; }
   };
   const dw3 = drawWorld; drawWorld = function (c, g, camX, viewW) {
     dw3(c, g, camX, viewW); const p = g.player; if (!p) return;
     if (STRIKE.t >= 0.15 && !(g.weapon && g.weapon.gun)) { const k = Math.max(0, Math.min(1, (STRIKE.t - STRIKE.min) / (STRIKE.full - STRIKE.min))), ready = STRIKE.t >= STRIKE.min, sh = ready ? (Math.random() - 0.5) * 3 * k : 0, bx = p.x - 30 + sh, by = p.y - p.z - 84;
       c.save(); c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(bx - 1, by - 1, 62, 9); c.fillStyle = ready ? (k > 0.95 ? '#FF3030' : '#FFB030') : '#888'; c.fillRect(bx, by, 60 * Math.min(1, STRIKE.t / STRIKE.full), 7);
-      if (ready) { c.strokeStyle = 'rgba(255,' + Math.round(200 - 150 * k) + ',40,.8)'; c.lineWidth = 2 + 2 * k; c.beginPath(); c.ellipse(p.x, p.y - p.z - 30, 22 + 14 * k, 34 + 10 * k, 0, 0, 6.3); c.stroke(); } c.restore(); }
-    if (STRIKE.flash > 0) { c.save(); c.globalAlpha = STRIKE.flash * 3; c.strokeStyle = '#fff'; c.lineWidth = 4; c.beginPath(); c.arc(p.x + p.facing * 50, p.y - p.z - 30, 30 + 90 * (0.25 - STRIKE.flash) * (1 + STRIKE.fch), -1, 1); c.stroke(); c.restore(); }
+      c.restore(); }
   };
 })();
 
@@ -2063,6 +2066,21 @@ function pmTick(now) {   // appele a chaque image : detecte un PC lent (images >
   b.style.cssText = 'position:fixed;top:150px;left:6px;z-index:6;font:bold 11px sans-serif;padding:4px 10px;background:rgba(60,60,60,.85);color:#fff;border:1px solid #888;border-radius:6px;touch-action:manipulation';
   b.addEventListener('click', pmCycle); document.body.appendChild(b);
   if (PM.mode === 'on') pmApply(true);
+})();
+
+/* ---- v63 : les PNJ affoles se calment apres quelques secondes sans violence (et peuvent re-paniquer) ---- */
+(function () {
+  const upE = Game.prototype.updateEnemy;
+  Game.prototype.updateEnemy = function (e, dt) {
+    if (e.mood && e.mood !== 'wander' && !e.dead() && !e.exploded) {
+      if (e.calmMood !== e.mood) { e.calmMood = e.mood; e.agT = 0; }
+      e.agT = (e.agT || 0) + dt;
+      if (e.agT > 7 && (this.violenceT || 0) <= 45 - 6 && e.hurtTimer <= 0 && !(e.stagT > 0) && e.ej !== 'fly') {
+        e.mood = 'wander'; e.calmMood = 'wander'; e.alarmed = false; e.seen = false; e.fearT = 0; e.moving = false; e.pers = e.pers === undefined ? 2 : e.pers;
+      }
+    } else e.calmMood = e.mood;
+    return upE.call(this, e, dt);
+  };
 })();
 
 
