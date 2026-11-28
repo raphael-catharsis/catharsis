@@ -354,7 +354,7 @@ class Game {
     this.kills++; this.streak++; this.bestStreak = Math.max(this.bestStreak, this.streak); this.score += 100 * this.mult();
     const nt = tierOf(this.streak);
     if (nt > this.streakTier) { this.streakTier = nt; const t = STREAK_TIERS[nt - 1]; this.streakText = t.text; this.streakT = 2.6; this.score += t.bonus; SFX.streak(nt); }
-    for (const d of this.cat().items) if (d.unlock === this.kills && d.unlock > 0) { this.notice = 'ARME DEBLOQUEE : ' + d.name; this.noticeT = 3.5; this.equip(d); }
+    for (const d of this.cat().items) if (d.unlock === this.kills && d.unlock > 0) { this.notice = d.placeholder ? 'EMPLACEMENT DEBLOQUE (arme a definir)' : 'ARME DEBLOQUEE : ' + d.name; this.noticeT = 3.5; this.equip(d); }
     if (this.save) this.save();
   }
   fire() {
@@ -1122,7 +1122,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v66';
+const VERSION = 'v67';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1133,7 +1133,7 @@ const q = new URLSearchParams(location.search), DEMO = q.get('demo') === '1';
 
 /* ---- sauvegarde ---- */
 game.maxJumps = store.get('jumps', 5); game.aggr = store.get('aggr2', 0.2); game.fleeShare = store.get('fleeShare', 0.35); game.catalog = Math.min(store.get('catalog', 0), CATALOGS.length - 1);
-function retier() { const mx = store.get('tierMax2', 100), n = ARSENAL.items.length; ARSENAL.items.forEach((d, i) => { d.unlock = Math.round(mx / 10 + (mx - mx / 10) * i / Math.max(1, n - 1)); }); }
+function retier() { const mx = store.get('tierMax2', 100), n = ARSENAL.items.length; ARSENAL.items.forEach((d, i) => { d.unlock = d.fixed0 ? 0 : Math.round(mx / 10 + (mx - mx / 10) * i / Math.max(1, n - 1)); }); }
 retier(); setBloodColor(store.get('bloodHex2', '#000000'));
 game.save = () => { store.set('kills', game.kills); store.set('catalog', game.catalog); };
 game.unlimited = store.get('unlimited', false);
@@ -1225,7 +1225,7 @@ function askWeapons() {
     b.appendChild(btn('Poings (aucune arme)', () => { game.equip(null); closePanel(); }));
     game.cat().items.forEach((d, i) => {
       const ok = game.available(i), locked = game.kills < d.unlock;
-      const t = btn(`${d.name}  (degats ${d.dmg}, solidite ${d.dura})` + (locked ? `  - ${d.unlock} kills` : ok ? '' : '  - repare...'), () => { if (!ok) { toast(locked ? 'Pas encore debloquee' : 'Cette arme se reapprovisionne'); return; } game.equip(d); closePanel(); }, game.weapon === d ? 'on' : (ok ? '' : 'dim'));
+      const t = btn((locked || d.placeholder ? '???' : `${d.name}  (degats ${d.dmg}` + (d.dura < 1000 ? `, solidite ${d.dura}` : '') + ')') + (locked ? `  - ${d.unlock} kills` : ok ? '' : '  - repare...'), () => { if (!ok) { toast(locked ? 'Pas encore debloquee' : 'Cette arme se reapprovisionne'); return; } game.equip(d); closePanel(); }, game.weapon === d ? 'on' : (ok ? '' : 'dim'));
       b.appendChild(t);
     });
   });
@@ -1369,7 +1369,7 @@ function layoutBar() { const n = game.cat().items.length + 1; barCell = Math.min
 function inBar(x, y) { layoutBar(); return x >= barL - barH * .2 && x <= barL + barW + barH * .2 && y >= barT - barH * .25; }
 function barSelect(x) {
   layoutBar(); const items = game.cat().items; const k = Math.floor((x - barL + barScroll) / barCell); if (k < 0 || k > items.length) return;
-  if (k === 0) { if (game.weapon) game.equip(null); } else { const d = items[k - 1]; if (game.available(k - 1) && game.weapon !== d) game.equip(d); else if (game.kills < d.unlock) toast(d.unlock + ' kills pour debloquer ' + d.name); }
+  if (k === 0) { if (game.weapon) game.equip(null); } else { const d = items[k - 1]; if (d.placeholder) { toast(game.kills < d.unlock ? d.unlock + ' kills pour debloquer cette arme' : 'Arme a definir'); return; } if (game.available(k - 1) && game.weapon !== d) game.equip(d); else if (game.kills < d.unlock) toast(d.unlock + ' kills pour debloquer ' + d.name); }
 }
 function drawWeaponBar(c) {
   layoutBar(); const items = game.cat().items, n = items.length + 1;
@@ -2081,6 +2081,36 @@ function pmTick(now) {   // appele a chaque image : detecte un PC lent (images >
       }
     } else e.calmMood = e.mood;
     return upE.call(this, e, dt);
+  };
+})();
+
+/* ---- v67 : armes. Poing (base) + fourchette cartoon (debloquee) + emplacements verrouilles sans contenu + armes a feu existantes ---- */
+(function () {
+  const fork = SHAPES.push(["e.c.c.c", "c.c.c.c", "c.c.c.c", "ccccccc", ".ccccc.", "..ccc..", "...c...", "...c...", "...a...", "...a...", "...a...", "...a...", "..aaa..", "..aaa.."]) - 1;
+  const blank = SHAPES.push(["."]) - 1;
+  const guns = ARSENAL.items.filter(d => d.gun);
+  const items = [{ name: 'FOURCHETTE', type: 'fourchette', shape: fork, dmg: 3, reach: 1.05, dura: 99999, unlock: 0, fixed0: true, blade: true, colA: 0xFF4A4A58, colB: 0xFFB8BEC6 }];
+  for (let i = 0; i < 6; i++) items.push({ name: 'A DEFINIR', type: 'vide', shape: blank, dmg: 1, reach: 1, dura: 1, unlock: 0, placeholder: true, colA: 0xFF555555, colB: 0xFF555555 });
+  ARSENAL.items = items.concat(guns);
+  retier();
+  // equiper une case vide est impossible
+  const eq = Game.prototype.equip; Game.prototype.equip = function (d) { if (d && d.placeholder) return; return eq.call(this, d); };
+  // son de lame / fourchette : synthetise (aucun son protege), joue quand un coup part avec la fourchette
+  function shing() {
+    try {
+      const ctx = Snd.ctx; if (!ctx) return; if (ctx.state === 'suspended') ctx.resume();
+      const t = ctx.currentTime, vol = 0.22 * (Snd.sfxVol || 0.35) / 0.35, out = ctx.createGain(); out.gain.value = vol; out.connect(ctx.destination);
+      for (const [f, d, v] of [[3200, 0.22, 0.5], [4700, 0.16, 0.35], [6900, 0.12, 0.25]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f * 1.15, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.03); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g); g.connect(out); o.start(t); o.stop(t + d + 0.02); }
+      const n = Math.floor(ctx.sampleRate * 0.08), b = ctx.createBuffer(1, n, ctx.sampleRate), dd = b.getChannelData(0); for (let i = 0; i < n; i++) dd[i] = (Math.random() * 2 - 1) * (1 - i / n);
+      const s = ctx.createBufferSource(); s.buffer = b; const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 5000; const g2 = ctx.createGain(); g2.gain.value = 0.5; s.connect(hp); hp.connect(g2); g2.connect(out); s.start(t);
+    } catch (e) { }
+  }
+  window.bladeSnd = shing;
+  const upP = Game.prototype.updatePlayer;
+  Game.prototype.updatePlayer = function (dt) {
+    const p = this.player, before = p ? p.attackTimer : 0, r = upP.call(this, dt);
+    if (p && this.player === p && this.weapon && this.weapon.blade && p.attackTimer > before + 0.05 && !(this.player === this.player2)) shing();
+    return r;
   };
 })();
 
