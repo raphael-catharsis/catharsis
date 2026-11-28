@@ -1254,7 +1254,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v117';
+const VERSION = 'v118';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1555,12 +1555,7 @@ function drawMetalTitle(c, w, h) {   // v71 : titre facon pinceau japonais (encr
   const t = C.TITLE, lh = Math.min(h * .17, w / (t.length * 1.45)), u = lh / 6, adv = 5.5 * u, total = adv * t.length - 1.4 * u, x0 = w / 2 - total / 2, y0 = h * .27, rg = mulberry(11);
   const jy = [], jh = []; for (let i = 0; i < t.length; i++) { jy.push((rg() - .5) * u * .7); jh.push(1 + (rg() - .5) * .1); }
   c.save(); c.fillStyle = '#C8102E'; c.beginPath(); c.arc(w / 2, y0 + lh * .5, lh * 1.25, 0, 7); c.fill();
-  c.lineJoin = 'round'; c.lineCap = 'round';
-  for (let pass = 0; pass < 3; pass++) for (let i = 0; i < t.length; i++) {
-    const st = LET[t[i]]; if (!st) continue; const ox = x0 + i * adv, oy = y0 + jy[i], off = pass === 0 ? u * .3 : 0;
-    c.lineWidth = pass === 0 ? u * 2.7 : pass === 1 ? u * 2.2 : u * 1.25; c.strokeStyle = pass === 2 ? '#F4EEDC' : '#0A0A0A';
-    for (const s of st) { c.beginPath(); s.forEach((p, k) => { const px = ox + (p[0] + (6 - p[1]) * .14) * u + off, py = oy + p[1] * u * jh[i] + off; k ? c.lineTo(px, py) : c.moveTo(px, py); }); c.stroke(); }
-  }
+  { const sz = Math.min(lh * 1.25, w * 0.92 / t.length); pixOut = false; pixText(c, t, w / 2, y0 + lh * 0.95, sz, '#F4EEDC', 'center'); }   // v118 : titre en gros carres pixel, comme les personnages
   c.fillStyle = '#F4EEDC'; c.strokeStyle = '#0A0A0A'; c.textAlign = 'center'; c.textBaseline = 'middle'; const fs = lh * .62; c.font = `bold ${fs}px "Noto Serif CJK JP","Noto Sans CJK JP","Hiragino Mincho ProN","Yu Mincho",serif`; c.lineWidth = fs * .12;
   c.strokeText('\u30AB\u30BF\u30EB\u30B7\u30B9', w / 2, y0 + lh * 1.55); c.fillText('\u30AB\u30BF\u30EB\u30B7\u30B9', w / 2, y0 + lh * 1.55); c.restore();
 }
@@ -1628,7 +1623,7 @@ function frame0(now) {
   game.left = pressed[LEFT]; game.right = pressed[RIGHT]; game.up = pressed[UP]; game.down = pressed[DOWN]; game.jump = pressed[JUMP]; game.attack = pressed[ATTACK];
   if (!title && !paused && W >= H) game.update(dt);
   const c = ctx; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
-  { let tg = (game.rageS || 0) >= 10 && !game.gameOver ? Math.min(0.6, (game.rageS - 9) / 30) : 0; if (typeof RB !== 'undefined' && RB.on && !game.gameOver) tg = 0.6; RAGEV += (tg - RAGEV) * Math.min(1, dt * (tg < RAGEV ? 7 : 1.5)); if (RAGEV < 0.01 && tg === 0) RAGEV = 0;
+  { let tg = (game.rageS || 0) >= 10 && !game.gameOver ? Math.min(0.6, (game.rageS - 9) / 30) : 0; if (typeof RB !== 'undefined' && RB.on && !game.gameOver) tg = 0.6; RAGEV += (tg - RAGEV) * Math.min(1, dt * (tg < RAGEV ? 1.8 : 1.5)); if (RAGEV < 0.01 && tg === 0) RAGEV = 0;
     if (RAGEV > 0.35 && !RAGE_BLOOD) { RAGE_BLOOD = true; RAGE_PREV = BLOOD_HEX; setBloodColor('#ff6a00'); } else if (RAGEV < 0.15 && RAGE_BLOOD) { RAGE_BLOOD = false; setBloodColor(RAGE_PREV || '#c4001a'); } }
   const zm = store.get('zoom', 0.8); TOPX = VIEW_H * (1 / zm - 1) + 10; const s0 = H / VIEW_H, s = s0 * zm, viewW = W / s, camX = game.player.x - viewW / 2, oy = H - VIEW_H * s;
   if (doom) drawDoom(c, W, H, camX, viewW, zm); else { c.save(); c.translate(0, oy); c.scale(s, s); c.translate(-camX, 0); drawWorld(c, game, camX, viewW); c.restore(); drawHud(c, game, W, H, s0); }
@@ -3059,6 +3054,28 @@ function hitDG() { if (!HDG || HDG.context !== Snd.ctx) { HDG = Snd.ctx.createGa
       if ((this.streak || 0) === 0 && lt > 0) this.rageS = Math.min(this.rageS || 0, 0) ; } catch (e) { }
     return r;
   };
+})();
+// v118 : en mode rage les liquides appelaient gooNoise/gooSnd a chaque frame (des dizaines de noeuds audio par seconde) -> coupures. Plafond de debit.
+(function () {
+  const win = []; const ok = (max, ms) => { const n = performance.now(); while (win.length && n - win[0] > ms) win.shift(); if (win.length >= max) return false; win.push(n); return true; };
+  const gn = gooNoise; gooNoise = function () { if (!ok(4, 120)) return; return gn.apply(this, arguments); };
+  const gs = gooSnd; let w2 = []; gooSnd = function (kind) { const n = performance.now(); while (w2.length && n - w2[0] > 150) w2.shift(); if (kind !== 'splash' && kind !== 'hit' && w2.length >= 3) return; if (w2.length >= 6) return; w2.push(n); return gs.apply(this, arguments); };
+})();
+// v118 : audio iPhone. Le contexte doit etre repris dans touchend/click (pas seulement pointerdown), et la session audio mise en "playback" (le bouton silence de l'iPhone coupe sinon le Web Audio).
+(function () {
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { }
+  const unlock = () => {
+    try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (e) { }
+    try {
+      sndInit(); const c = Snd.ctx; if (!c) return;
+      if (c.state !== 'running') c.resume();
+      const b = c.createBuffer(1, 1, 22050), s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(0);
+      if (!c.__sc) { c.__sc = 1; c.onstatechange = () => { if (c.state !== 'running') { try { c.resume(); } catch (e) { } } }; }
+    } catch (e) { }
+  };
+  ['touchend', 'click', 'pointerup', 'keydown'].forEach(n => addEventListener(n, unlock, true));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { try { if (Snd.ctx && Snd.ctx.state !== 'running') Snd.ctx.resume(); } catch (e) { } } });
+  setInterval(() => { try { if (Snd.ready && Snd.ctx.state !== 'running' && !document.hidden) Snd.ctx.resume(); } catch (e) { } }, 1500);
 })();
 
 
