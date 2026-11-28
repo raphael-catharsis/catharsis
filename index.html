@@ -354,8 +354,8 @@ class Game {
   buy(i) {   // v69 : on achete les armes avec des tokens (1 token par kill, remis a zero a la mort)
     const d = this.cat().items[i]; if (this.isOwned(i)) return true;
     if (d.placeholder) { toast('Arme a definir (' + d.unlock + ' tokens)'); return false; }
-    const tk = this.tokens || 0; if (tk < d.unlock) { toast(d.unlock + ' tokens pour acheter cette arme (tu as ' + tk + ')'); return false; }
-    this.tokens = tk - d.unlock; this.owned = this.owned || {}; this.owned[i] = true; this.notice = 'ARME ACHETEE : ' + d.name; this.noticeT = 3.5; this.equip(d); return true;
+    const tk = this.tokens || 0, pr = uPrice(d); if (tk < pr) { toast(pr + ' tokens pour acheter cette arme (tu as ' + tk + (pr < d.unlock ? ', remise XP' : '') + ')'); return false; }
+    this.tokens = tk - pr; this.owned = this.owned || {}; this.owned[i] = true; this.notice = 'ARME ACHETEE : ' + d.name; this.noticeT = 3.5; this.equip(d); return true;
   }
   registerKill() {
     this.kills++; this.streak++; this.bestStreak = Math.max(this.bestStreak, this.streak); this.score += 100 * this.mult();
@@ -1212,7 +1212,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v89';
+const VERSION = 'v90';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -2245,7 +2245,7 @@ function pmTick(now) {   // appele a chaque image : detecte un PC lent (images >
   // equiper une case vide est impossible
   const eq = Game.prototype.equip; Game.prototype.equip = function (d) { if (d && d.placeholder) return; return eq.call(this, d); };
   // v72 : son de coup de piquet (synthetise, sec : choc mouillé + petit tic metallique)
-  function stab() {
+  function stab() { if (store.get('bladeSnd', false) && Snd.ctx && Snd.ready) { try { bladeSound(); return; } catch (e) { } }
     try {
       const ctx = Snd.ctx; if (!ctx) return; if (ctx.state === 'suspended') ctx.resume();
       const t = ctx.currentTime, rr = () => Math.random(), pv = 0.78 + rr() * 0.5, dv = 0.8 + rr() * 0.5, tv = 0.7 + rr() * 0.7, vol = Math.min(0.6, 0.4 * (0.85 + rr() * 0.3) * (Snd.sfxVol || 0.35) / 0.35), out = ctx.createGain(); out.gain.value = vol; out.connect(ctx.destination);
@@ -2346,7 +2346,7 @@ function pmTick(now) {   // appele a chaque image : detecte un PC lent (images >
     SON: d => {
       const off = store.get('hitOff', false), sel = store.get('hitSel', 0);
       const pick = (nm, k) => item((!off && sel === k ? '> ' : '') + nm + (!off && sel === k ? ' <' : ''), () => { store.set('hitOff', false); store.set('hitSel', k); myHitBuf = null; loadMyHit.tried = 0; sndInit(); loadMyHit().then(() => { playMyHit.last = 0; playMyHit(); }); });
-      d.append(pick('Son 1', 0), pick('Son 2', 1), pick('Son 3', 6), item((off ? '> ' : '') + 'Son off' + (off ? ' <' : ''), () => { store.set('hitOff', true); }),
+      d.append(item('Fourchette : son de lame : ' + (store.get('bladeSnd', false) ? 'ON' : 'OFF'), () => { store.set('bladeSnd', !store.get('bladeSnd', false)); sndInit(); if (store.get('bladeSnd', false)) bladeSound(); }), pick('Son 1', 0), pick('Son 2', 1), pick('Son 3', 6), item((off ? '> ' : '') + 'Son off' + (off ? ' <' : ''), () => { store.set('hitOff', true); }),
         item('Importer un son', () => pickFile('audio/*', f => { if (f.size > 1500000) { toast('Fichier trop gros (max 1,5 Mo)'); return; } const r = new FileReader(); r.onload = () => { const l = sbUserList(); l.push({ name: f.name.slice(0, 24), b64: r.result.split(',')[1] }); store.set('sbUser', l); store.set('hitOff', false); store.set('hitSel', 10 + l.length); myHitBuf = null; loadMyHit.tried = 0; sndInit(); loadMyHit().then(() => { playMyHit.last = 0; playMyHit(); }); toast('Son importe'); }; r.readAsDataURL(f); })));
     },
     VIDEO: d => { d.append(item('Video de fond (lien YouTube)', () => askVideo()), item('Musique de fond', () => askMusic()), item('Volumes et autres sons', () => askSound())); },
@@ -2422,13 +2422,13 @@ const FREN = { v: 0, fl: 0, ft: 0 };
 const frenMode = () => store.get('frenMode', 1);   // 0 aucun, 1 doux, 2 fort
 {
   const pmh = playMyHit;
-  playMyHit = function () { FREN.v = Math.min(1, FREN.v + 0.075); const o = Snd.sfxVol; Snd.sfxVol = o * (0.6 + 0.7 * FREN.v); try { pmh(); } finally { Snd.sfxVol = o; } };
+  playMyHit = function () { FREN.v = Math.min(1, FREN.v + 0.075); const o = Snd.sfxVol; Snd.sfxVol = o * (0.6 + 0.7 * FREN.v); try { pmh(); } finally { Snd.sfxVol = o; } frenVerb(); };
   playMyHit.last = 0; playMyHit.combo = 0;
   // le pitch dépend de la jauge (monte avec la cadence, retombe en ~2 s sans coup) et le volume aussi
   Object.defineProperty(playMyHit, 'combo', { get() { return FREN.v * 100; }, set(v) { } });
   const gv = Snd.sfxVol; void gv;
-  const oUpd = Game.prototype.update;
-  Game.prototype.update = function (dt) { FREN.v = Math.max(0, FREN.v - dt * 0.5); frenFx(dt); return oUpd.call(this, dt); };
+  const oUpd = Game.prototype.update; FREN.k0 = 0; FREN.ks = 0;
+  Game.prototype.update = function (dt) { FREN.v = Math.max(0, FREN.v - dt * 0.5); if (FREN.v === 0) FREN.ks = 0; frenFx(dt); const r = oUpd.call(this, dt); const k = this.kills || 0; if (k > FREN.k0 && FREN.v >= 0.4) { for (let i = FREN.k0; i < k && i < FREN.k0 + 3; i++) frenReward(); } FREN.k0 = k; return r; };
   const sm = Game.prototype.speedMul; Game.prototype.speedMul = function () { return sm.call(this) * (1 + 0.45 * FREN.v); };
   const ch = Game.prototype.chaos; Game.prototype.chaos = function () { return Math.min(1.9, ch.call(this) + 0.6 * FREN.v); };
 }
@@ -2437,11 +2437,34 @@ function frenFx(dt) {
   const m = frenMode(), cvs = document.getElementById('c') || document.querySelector('canvas');
   if (!frenOv) { frenOv = document.createElement('div'); frenOv.style.cssText = 'position:fixed;inset:0;z-index:3;pointer-events:none;background:#fff;opacity:0'; document.body.appendChild(frenOv); }
   if (!m || FREN.v < 0.25 || paused) { frenOv.style.opacity = 0; if (cvs) cvs.style.transform = ''; return; }
-  const k = (FREN.v - 0.25) / 0.75, amp = (m === 2 ? 5 : 2.5) * k;
+  const k = (FREN.v - 0.25) / 0.75 * (0.4 + 0.6 * runProg(game)), amp = (m === 2 ? 5 : 2.5) * k;
   if (cvs) cvs.style.transform = 'translate(' + ((Math.random() - 0.5) * amp).toFixed(1) + 'px,' + ((Math.random() - 0.5) * amp).toFixed(1) + 'px)';
   FREN.ft -= dt; if (FREN.ft <= 0 && FREN.v > 0.55) { FREN.ft = 1 / 3; FREN.fl = (m === 2 ? 0.22 : 0.1) * k; }   // 3 flashs/s maximum
   FREN.fl = Math.max(0, FREN.fl - dt * 2.5); frenOv.style.opacity = FREN.fl.toFixed(3);
 }
 
-
-</script></body></html>
+// reverb : plus la jauge est haute, plus le son d'attaque est "dans une salle"
+let verbIn = null;
+function frenVerb() {
+  try {
+    if (!Snd.ctx || !Snd.master || typeof myHitG === 'undefined' || !myHitG) return;
+    if (!verbIn) { const c = Snd.ctx, n = Math.floor(c.sampleRate * 1.3), buf = c.createBuffer(2, n, c.sampleRate); for (let ch = 0; ch < 2; ch++) { const d = buf.getChannelData(ch); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.6); } const cv = c.createConvolver(); cv.buffer = buf; verbIn = c.createGain(); verbIn.gain.value = 0; verbIn.connect(cv); const wet = c.createGain(); wet.gain.value = 1.2; cv.connect(wet); wet.connect(Snd.master); }
+    verbIn.gain.value = Math.max(0, FREN.v - 0.15) * 0.9; myHitG.connect(verbIn);
+  } catch (e) { }
+}
+// sons "recompense" a chaque kill quand la jauge est haute: gamme pentatonique montante, de plus en plus riche
+function frenReward() {
+  try {
+    if (!Snd.ctx || !Snd.ready) return; const c = Snd.ctx, t = c.currentTime, ks = FREN.ks++, pent = [0, 2, 4, 7, 9], semi = pent[ks % 5] + 12 * Math.floor((ks % 15) / 5), f0 = 330 * Math.pow(2, semi / 12), rich = ks < 5 ? 1 : ks < 10 ? 2 : 3;
+    const notes = rich === 1 ? [1] : rich === 2 ? [1, 1.5] : [1, 1.25, 1.5, 2];
+    notes.forEach((m, i) => { const o = c.createOscillator(), g = c.createGain(), t0 = t + i * 0.055; o.type = rich === 3 ? 'triangle' : 'sine'; o.frequency.value = f0 * m; g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(Snd.sfxVol * 0.45, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.28 + 0.05 * rich); o.connect(g); g.connect(Snd.master); o.start(t0); o.stop(t0 + 0.5);
+      if (rich >= 2) { const o2 = c.createOscillator(), g2 = c.createGain(); o2.type = 'sine'; o2.frequency.value = f0 * m * 2; g2.gain.setValueAtTime(0, t0); g2.gain.linearRampToValueAtTime(Snd.sfxVol * 0.18, t0 + 0.01); g2.gain.exponentialRampToValueAtTime(0.001, t0 + 0.2); o2.connect(g2); g2.connect(Snd.master); o2.start(t0); o2.stop(t0 + 0.3); } });
+  } catch (e) { }
+}
+// son de lame metallique (variante selectionnable pour la fourchette)
+function bladeSound() {
+  const c = Snd.ctx, t = c.currentTime, v = Snd.sfxVol, r = Math.random, n = Math.floor(c.sampleRate * 0.14), buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (r() * 2 - 1) * Math.pow(1 - i / n, 1.6);
+  const s = c.createBufferSource(); s.buffer = buf; const hp = c.createBiquadFilter(); hp.type = 'bandpass'; hp.Q.value = 1.4; hp.frequency.setValueAtTime(1800 + r() * 800, t); hp.frequency.exponentialRampToValueAtTime(7000 + r() * 1500, t + 0.12);
+  const g = c.createGain(); g.gain.value = v * 1.1; s.connect(hp); hp.connect(g); g.connect(Snd.master); s.start(t);
+  const ring = 2300 + r() * 5
