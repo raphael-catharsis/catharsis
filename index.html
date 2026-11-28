@@ -96,7 +96,7 @@ const env = (t, k) => Math.exp(-t * k);
 function finish(x) {
   let peak = 0.0001; for (let i = 0; i < x.length; i++) peak = Math.max(peak, Math.abs(x[i]));
   const o = new Float32Array(x.length);
-  for (let i = 0; i < x.length; i++) o[i] = Math.tanh(x[i] / peak * 1.25) * 0.85;
+  for (let i = 0; i < x.length; i++) o[i] = x[i] / peak * 0.85;
   return o;
 }
 function reverb(x, tail, wet) {
@@ -166,7 +166,7 @@ function mkVoice(seed, f0a, f0b, dur, form, drive, breath) {
     const src = (2 * ph - 1) + 0.25 * (r() * 2 - 1) * breath; let s = 0;
     for (let k = 0; k < 3; k++) { const y = gn[k] * src + a1[k] * y1[k] + a2[k] * y2[k]; y2[k] = y1[k]; y1[k] = y; s += y; }
     const amp = Math.min(1, t / 0.02) * env(t, 3.2 / dur);
-    x[i] = Math.tanh(s * drive * 6) * amp;
+    x[i] = s * amp;
   }
   return finish(reverb(x, 0.4, 0.12));
 }
@@ -258,7 +258,7 @@ function mkStinger(seed, f) {
   for (let i = 0; i < n; i++) {
     const t = i / SR; let s = 0;
     for (let k = 0; k < 4; k++) { ph[k] += f * mul[k] * (1 + 0.35 * env(t, 6)) / SR; ph[k] -= Math.floor(ph[k]); s += (2 * ph[k] - 1) * (k === 3 ? 0.3 : 0.7); }
-    x[i] = Math.tanh(s * 1.8) * Math.min(1, t / 0.01) * env(t, 3.2) + (r() * 2 - 1) * env(t, 60) * 0.5;
+    x[i] = s * 0.8 * Math.min(1, t / 0.01) * env(t, 3.2) + (r() * 2 - 1) * env(t, 60) * 0.5;
   }
   return finish(reverb(x, 0.5, 0.12));
 }
@@ -280,7 +280,7 @@ function sndInit() {
   if (Snd.ready) { if (Snd.ctx.state === 'suspended') Snd.ctx.resume(); return; }
   try {
     Snd.ctx = new (window.AudioContext || window.webkitAudioContext)();
-    Snd.master = Snd.ctx.createGain(); Snd.master.connect(Snd.ctx.destination);
+    Snd.master = Snd.ctx.createGain(); Snd.master.gain.value = 0.85; const lim = Snd.ctx.createDynamicsCompressor(); lim.threshold.value = -8; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.12; Snd.master.connect(lim); lim.connect(Snd.ctx.destination);   /* limiteur: jamais de clipping, pas de saturation */
     buildSounds(); Snd.ready = true; if (Snd.ambientOn) ambientStart();
   } catch (e) { console.warn('audio', e); }
 }
@@ -293,11 +293,15 @@ function ambientStart() {
 function ambientStop() { if (Snd.ambNode) { try { Snd.ambNode.s.stop(); } catch (e) { } Snd.ambNode = null; } }
 function setSfxVol(v) { Snd.sfxVol = v; if (Snd.ambNode) Snd.ambNode.g.gain.value = v * 0.3; }
 const pick = a => a[ri(a.length)];
+/* v111b : compteur de voix BASE SUR LE TEMPS (l'ancien compteur ne redescendait jamais si onended ne venait pas: AudioContext suspendu, onglet en arriere-plan -> plus aucun son d'attaque) */
+function voiceFree(max) { const n = performance.now(); const v = Snd.voices || (Snd.voices = []); for (let i = v.length - 1; i >= 0; i--) if (v[i] < n) v.splice(i, 1); return v.length < max; }
+function voiceTake(ms) { (Snd.voices || (Snd.voices = [])).push(performance.now() + ms); }
+function audioAlive() { try { const c = Snd.ctx; if (c && c.state !== 'running') { const n = performance.now(); if (n - (audioAlive.t || 0) > 400) { audioAlive.t = n; c.resume(); } } } catch (e) { } }
 function play(buf, vol, rate) {
-  if (!Snd.ready || !buf || Snd.active >= 14) return;
-  const s = Snd.ctx.createBufferSource(); s.buffer = buf; s.playbackRate.value = (0.9 + Math.random() * 0.2) * (rate || 1);
+  if (!Snd.ready || !buf) return; audioAlive(); if (!voiceFree(16)) return;
+  const s = Snd.ctx.createBufferSource(); s.buffer = buf; const pr = (0.9 + Math.random() * 0.2) * (rate || 1); s.playbackRate.value = pr;
   const g = Snd.ctx.createGain(); g.gain.value = vol * Snd.sfxVol; s.connect(g); g.connect(Snd.master);
-  Snd.active++; s.onended = () => { Snd.active--; }; s.start();
+  voiceTake(buf.duration / pr * 1000 + 150); s.onended = () => { try { s.disconnect(); g.disconnect(); } catch (e) { } }; s.start();
 }
 const later = (ms, f) => setTimeout(f, ms);
 const SFX = {
@@ -1249,7 +1253,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v111';
+const VERSION = 'v112';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1437,7 +1441,7 @@ function playMyHit() {
   const now = performance.now(); if (now - (playMyHit.last || 0) > 1000) playMyHit.combo = 0; playMyHit.last = now; const cb = playMyHit.combo++; const rate = 1 + (store.get('rateMax', 3) - 1) * Math.min(1, cb / 100);
   try { if (myHitSrc) { myHitG.gain.setTargetAtTime(0, Snd.ctx.currentTime, 0.02); } } catch (e) { }
   const s = Snd.ctx.createBufferSource(); s.buffer = myHitBuf; s.playbackRate.value = rate; const g = Snd.ctx.createGain(); const t = Snd.ctx.currentTime;
-  g.gain.setValueAtTime(Snd.sfxVol * 1.6, t); g.gain.setValueAtTime(Snd.sfxVol * 1.6, t + 1.6); g.gain.linearRampToValueAtTime(0, t + 2.2); s.connect(g); g.connect(Snd.master); s.start(); s.stop(t + 2.3); myHitSrc = s; myHitG = g;
+  g.gain.setValueAtTime(Snd.sfxVol * 1.2, t); g.gain.setValueAtTime(Snd.sfxVol * 1.2, t + 1.6); g.gain.linearRampToValueAtTime(0, t + 2.2); s.connect(g); g.connect(Snd.master); s.start(); s.stop(t + 2.3); myHitSrc = s; myHitG = g;
 }
 { const oh2 = SFX.hit; SFX.hit = function (k, d, p) { if (store.get('hitOff', false)) return; if (!p) playMyHit(); oh2(k, d, p); }; }
 var RAWC = {}; function b64ab(ab) { const u = new Uint8Array(ab); let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s); }
@@ -2160,6 +2164,7 @@ function netHostTick(g, dt) {
     if (sg !== s.lst) { s.lst = sg; if (stJ === null) stJ = JSON.stringify(sl.slice(-100), (k, v) => rd(v)); m.st = stJ; }
     if (s.pq.length) { m.pe = s.pq.splice(0, 80); }
     m.go = go; m.vo = vo; m.vp = vp;
+    m.an = (g.crit || []).slice(0, 8).map(q => [q.id, rd(q.x), rd(q.y), q.k, q.eat ? 1 : 0, q.face]);
     try { s.c.send(JSON.stringify(m)); } catch (e) { }
   }
   netMusicTick(g); netHitTick();
@@ -2178,6 +2183,7 @@ function netGuestApply(g, m) {
   g.enemies = m.en.map(n => NET.map.get(n)).filter(Boolean); g.corpses = m.co.map(n => NET.map.get(n)).filter(Boolean);
   g.score = m.sc; g.kills = m.k; g.wave = m.wv; g.tokens = m.tk; GOO.gauge = m.gg[0]; GOO.poo = m.gg[1];
   if (m.pe) netPaintApply(m.pe); if (m.st) { g.stains = JSON.parse(m.st); for (const s of g.stains) if (s.t !== undefined) s.t += off; }
+  if (m.an) { const old = new Map((g.crit || []).map(q => [q.id, q])); g.crit = m.an.map(r => { const q = old.get(r[0]) || { id: r[0], x: r[1], y: r[2], ph: Math.random() * 6 }; q.tx = r[1]; q.ty = r[2]; q.k = r[3]; q.eat = r[4]; q.face = r[5]; return q; }); }
   g.goo = m.go; g.vom = m.vo; g.vpud = JSON.parse(m.vp).map(p => (p.t += off, p));
   if (NET.map.size > 300) { const keep = new Set([m.p1, m.p2, ...(m.ps || []).map(x => x[0]), ...m.en, ...m.co]); for (const k of NET.map.keys()) if (!keep.has(k)) NET.map.delete(k); }
   for (const [k, a, o] of (m.sx || [])) { try { NET.hitCtx = o === 'p1' ? 'peer' : null; if (k === '@goo') gooSnd(a[0]); else if (SFX[k]) SFX[k](...a); } catch (e) { } finally { NET.hitCtx = null; } }
@@ -2417,15 +2423,15 @@ function pmTick(now) {   // appele a chaque image : detecte un PC lent (images >
   async function load(name, b64) { try { sndInit(); const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); bufs[name] = await Snd.ctx.decodeAudioData(u.buffer); } catch (e) { } }
   window.gunSndLoadAll = () => { for (const d of ARSENAL.items) if (d.gun) { const b = store.get('gsnd_' + d.name, null); if (b && !bufs[d.name]) load(d.name, b); } };
   window.gunSnd = function (w) {
-    const b = w && bufs[w.name]; if (!b || !Snd.ready || Snd.active >= 14) { SFX.shot(); return; }
+    const b = w && bufs[w.name]; if (!b || !Snd.ready) { SFX.shot(); return; } audioAlive(); if (!voiceFree(16)) return;
     const s = Snd.ctx.createBufferSource(); s.buffer = b; s.playbackRate.value = 0.97 + Math.random() * 0.06; const g = Snd.ctx.createGain(); g.gain.value = 0.8 * Snd.sfxVol; s.connect(g); g.connect(Snd.master);
-    Snd.active++; s.onended = () => { Snd.active--; }; s.start();
+    voiceTake(b.duration * 1000 + 100); s.onended = () => { try { s.disconnect(); g.disconnect(); } catch (e) { } }; s.start();
   };
   window.gunSndImport = (d) => pickFile('audio/*', async f => { try { sndInit(); const ab = await f.arrayBuffer(); if (ab.byteLength > 600000) { toast('Son trop long (max ~600 Ko)'); return; } const b64 = b64ab(ab); await load(d.name, b64); try { store.set('gsnd_' + d.name, b64); } catch (e) { toast('Son utilise mais non memorise (trop gros)'); } toast('Son de tir ' + d.name + ' importe'); } catch (e) { toast('Son illisible'); } });
   window.gunSndClear = (d) => { delete bufs[d.name]; store.set('gsnd_' + d.name, null); };
   window.gunSndHas = (d) => !!bufs[d.name];
   window.pierceSnd = function () {   // "thwip" sec : transpercement d'un corps
-    try { const ctx = Snd.ctx; if (!ctx || !Snd.ready || Snd.active >= 12) return; const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(900, t); o.frequency.exponentialRampToValueAtTime(140, t + 0.09); g.gain.setValueAtTime(0.28 * (Snd.sfxVol || 0.35) / 0.35, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.1); o.connect(g); g.connect(Snd.master); Snd.active++; o.onended = () => { Snd.active--; }; o.start(t); o.stop(t + 0.11); } catch (e) { }
+    try { const ctx = Snd.ctx; if (!ctx || !Snd.ready || !voiceFree(16)) return; audioAlive(); const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(900, t); o.frequency.exponentialRampToValueAtTime(140, t + 0.09); g.gain.setValueAtTime(0.28 * (Snd.sfxVol || 0.35) / 0.35, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.1); o.connect(g); g.connect(Snd.master); voiceTake(200); o.onended = () => { try { o.disconnect(); g.disconnect(); } catch (e) { } }; o.start(t); o.stop(t + 0.11); } catch (e) { }
   };
   window.pierceFx = function (g, e, dir) {   // trou de sortie sur le corps + gouttes projetees (plafonne)
     const now = performance.now() / 1000; e.spots = e.spots || [];
@@ -2675,7 +2681,7 @@ function frenImpact() {
     const o = c.createOscillator(), og = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(190, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.16); og.gain.setValueAtTime(Snd.sfxVol * 1.0, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
     const n = Math.floor(c.sampleRate * 0.05), nb = c.createBuffer(1, n, c.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < n; i++) nd[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2); const ns = c.createBufferSource(); ns.buffer = nb; const ng = c.createGain(); ng.gain.value = Snd.sfxVol * 0.8;
     const ws = c.createWaveShaper(), k = 1 + dist * 60, cur = new Float32Array(512); for (let i = 0; i < 512; i++) { const x = i / 256 - 1; cur[i] = x; } ws.curve = cur; ws.oversample = '2x';
-    const mix = c.createGain(); mix.gain.value = 1 / (1 + dist * 0.6); o.connect(og); og.connect(ws); ns.connect(ng); ng.connect(ws); ws.connect(mix); mix.connect(Snd.master);
+    const mix = c.createGain(); mix.gain.value = 0.55; o.connect(og); og.connect(ws); ns.connect(ng); ng.connect(ws); ws.connect(mix); mix.connect(Snd.master);
     if (!verbIn) frenVerbInit(); if (verbIn) { const s = c.createGain(); s.gain.value = 0.55; mix.connect(s); s.connect(verbIn); }
     if (!dlyNode) { const d = c.createDelay(1), fb = c.createGain(), wet = c.createGain(); d.delayTime.value = 0.19; fb.gain.value = 0.38; wet.gain.value = 0.5; dlyNode = c.createGain(); dlyNode.connect(d); d.connect(fb); fb.connect(d); d.connect(wet); wet.connect(Snd.master); }
     mix.connect(dlyNode); o.start(t); o.stop(t + 0.3); ns.start(t);
@@ -2785,6 +2791,7 @@ function spMenu(d, item) {
   const xp = store.get('xp', 0), sel = spSelIdx();
   SPL.forEach((s, i) => d.append(item((i === sel ? '> ' : '') + s.full + (spOpen(s) ? '' : ' (verrouille : ' + s.xp + ' XP, tu as ' + xp + ')') + (i === sel ? ' <' : ''), () => { if (!spOpen(s)) { toast('Verrouille : ' + s.xp + ' XP (tu as ' + xp + ')'); return; } store.set('spSel', i); toast('Special : ' + s.name); spUi(); })));
   d.append(item('Tokens et verrouillage : ' + (tokOff() ? 'DESACTIVES (tout debloque)' : 'ACTIFS (armes payantes, XP)'), () => { store.set('tokensOff', !tokOff()); toast(tokOff() ? 'Tokens desactives : tout est debloque' : 'Tokens actifs'); spUi(); }));
+  d.append(item('Animaux mangeurs de caca : ' + (critOn() ? 'OUI' : 'NON'), () => { store.set('critters', !critOn()); toast(critOn() ? 'Les animaux viennent manger' : 'Animaux desactives'); spUi(); }));
   d.append(item('Rage : ' + Math.round(RB.v * 100) + '%' + (RB.on ? ' (ACTIVE : speciaux gratuits)' : ' (pleine = speciaux illimites)'), () => { }));
 }
 let spBtnEl, spBar, spBar2, spLbl;
@@ -2816,6 +2823,67 @@ window.__spUp = () => { spLaunch(); };
     if (!h) return up.call(this, dt);
     if (typeof NET !== 'undefined' && (NET.on || NET.role)) { const p = this.player, hp = p.hp, ht = p.hurtTimer; const r = up.call(this, dt); if (p.hp < hp) { p.hp = hp; p.hurtTimer = ht; } return r; }
     return;
+  };
+})();
+
+/* v112 : petits animaux (chatons, souris) qui viennent manger les excrements au sol. Dessines en code.
+   Hote/hors-ligne : simulation. Invites : recoivent la liste (m.an) et la lissent. Plafond strict. */
+const CRIT = { max: 8, id: 0, t: 0, spawnT: 2, last: 0 };
+function critOn() { try { return localStorage.getItem('cath_critters') !== 'false'; } catch (e) { return true; } }
+function critPoo(g) { const a = []; if (!g.stains) return a; for (const s of g.stains) if (s.type === 'b' && s.r >= 2.5) a.push(s); return a; }
+function critUpdate(g, dt) {
+  if (!critOn()) { if (g.crit && g.crit.length) g.crit.length = 0; return; }
+  g.crit = g.crit || []; const A = g.crit, poo = critPoo(g), p = g.player; if (!p) return;
+  const players = [p].concat(NET.on && NET.role === 'host' ? NET.slots.map(s => s.p).filter(Boolean) : []);
+  const ppl = g.enemies.filter(e => !e.dead() && players.some(q => Math.abs(e.x - q.x) < 600)).length + players.length - 1;   // personnages autour
+  const cap = Math.min(CRIT.max, NET.on ? 6 : CRIT.max), want = Math.min(cap, Math.floor(poo.length / 2) + (poo.length ? 1 : 0));
+  CRIT.spawnT -= dt;
+  if (poo.length && A.length < want && CRIT.spawnT <= 0) {
+    CRIT.spawnT = (1.6 + Math.random() * 1.4) * (1 + ppl * 0.45) / Math.min(2.5, 1 + poo.length / 6);   // moins de monde = ils viennent plus vite
+    const s = poo[Math.floor(Math.random() * poo.length)], side = Math.random() < 0.5 ? -1 : 1, k = Math.random() < 0.55 ? 0 : 1;
+    A.push({ id: ++CRIT.id, k, x: Math.max(-200, s.x + side * (520 + Math.random() * 200)), y: Math.max(150, Math.min(VIEW_H - 20, s.y + (Math.random() - 0.5) * 30)), face: -side, eat: 0, bt: 0, ph: Math.random() * 6, wait: 0 });
+  }
+  for (let i = A.length - 1; i >= 0; i--) {
+    const a = A[i]; a.ph += dt * (a.eat ? 9 : 14); a.eat = 0;
+    let best = null, bd = 1e9; for (const s of poo) { const d = Math.abs(s.x - a.x) + Math.abs(s.y - a.y) * 2; if (d < bd) { bd = d; best = s; } }
+    if (!best || bd > 1400) { a.wait += dt; a.x += a.face * 60 * dt; if (a.wait > 6 || Math.abs(a.x - p.x) > 1100) A.splice(i, 1); continue; }
+    a.wait = 0; const off = ((a.id % 5) - 2) * (5 + best.r * 0.25), tx = best.x + off, ty = best.y + ((a.id % 3) - 1) * 3, dx = tx - a.x, dy = ty - a.y, d = Math.hypot(dx, dy), sp = (a.k ? 150 : 105) * dt;
+    if (d > 4) { const m = Math.min(sp, d); a.x += dx / d * m; a.y += dy / d * m; if (Math.abs(dx) > 2) a.face = dx > 0 ? 1 : -1; }
+    else { a.eat = 1; a.bt -= dt; if (a.bt <= 0) { a.bt = 0.42 + Math.random() * 0.2; best.r *= 0.86; best.r0 = best.r0 || best.r; if (Math.random() < 0.3 && typeof gooSnd === 'function') gooSnd('gulp'); if (best.r < 2.5) { const j = g.stains.indexOf(best); if (j >= 0) g.stains.splice(j, 1); poo.splice(poo.indexOf(best), 1); } } }
+  }
+}
+(function () {
+  const u = Game.prototype.update; Game.prototype.update = function (dt) { u.call(this, dt); try { if (!(NET.on && NET.role === 'guest')) critUpdate(this, dt); } catch (e) { } };
+  const rs = Game.prototype.reset; Game.prototype.reset = function () { try { this.crit = []; } catch (e) { } return rs.apply(this, arguments); };
+  function drawCrit(c, a, t) {
+    const f = a.face, bob = Math.abs(Math.sin(a.ph)) * (a.eat ? 0 : 2.2), x = a.x, y = a.y - bob;
+    c.save(); c.translate(x, y); c.scale(f, 1); c.fillStyle = 'rgba(0,0,0,.25)'; ell(c, -10, -1, 10, 3);
+    if (a.k === 0) {   // chaton orange
+      c.strokeStyle = '#D9822B'; c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); c.moveTo(-9, -8); c.quadraticCurveTo(-17, -12 - Math.sin(a.ph * 0.5) * 3, -14, -20); c.stroke();
+      c.fillStyle = '#E8963A'; ell(c, -10, -16, 8, -3); const lg = Math.sin(a.ph) * 2.5; c.fillStyle = '#C9772A'; ell(c, -7 + lg, -5, -2 + lg, 0); ell(c, 3 - lg, -5, 8 - lg, 0);
+      const hy = a.eat ? -7 + Math.sin(a.ph) * 2 : -15; c.fillStyle = '#E8963A'; circ(c, 9, hy, 6.5);
+      c.beginPath(); c.moveTo(5, hy - 4); c.lineTo(5.5, hy - 11); c.lineTo(9, hy - 5); c.fill(); c.beginPath(); c.moveTo(10, hy - 5); c.lineTo(13.5, hy - 11); c.lineTo(14.5, hy - 3); c.fill();
+      c.fillStyle = '#FFF'; circ(c, 11.5, hy - 1, 2); c.fillStyle = '#111'; circ(c, 12.2, hy - 1, 1); c.fillStyle = '#FF8FA0'; circ(c, 15, hy + 1.5, 1);
+    } else {   // souris grise
+      c.strokeStyle = '#E8A0A8'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(-7, -4); c.quadraticCurveTo(-14, -2, -16 + Math.sin(a.ph) * 2, -8); c.stroke();
+      c.fillStyle = '#9A9AA4'; ell(c, -8, -9, 6, -1.5); const hy = a.eat ? -4 : -7;
+      c.beginPath(); c.moveTo(3, hy + 2); c.lineTo(12, hy + 3); c.lineTo(3, hy - 6); c.fill(); c.fillStyle = '#E8A0A8'; circ(c, 3, hy - 6, 3); circ(c, 6, hy - 7, 2.4);
+      c.fillStyle = '#111'; circ(c, 8, hy, 1); circ(c, 12, hy + 3, 1.1);
+    }
+    if (a.eat) { c.fillStyle = GC.b; circ(c, 13 + Math.sin(a.ph * 2), -3, 1.3); }
+    c.restore();
+  }
+  const dw = drawWorld;
+  drawWorld = function (c, g, camX, viewW) {
+    dw(c, g, camX, viewW);
+    const A = g.crit; if (!A || !A.length) return;
+    const now = performance.now(), dtg = Math.min(0.1, (now - (CRIT.last || now)) / 1000); CRIT.last = now;
+    const guest = NET.on && NET.role === 'guest', k = 1 - Math.exp(-dtg * 14);
+    const list = A.slice(0, 12).sort((a, b) => a.y - b.y);
+    for (const a of list) {
+      if (guest && a.tx !== undefined) { a.x += (a.tx - a.x) * k; a.y += (a.ty - a.y) * k; a.ph += dtg * (a.eat ? 9 : 14); }
+      if (a.x < camX - 40 || a.x > camX + viewW + 40) continue; drawCrit(c, a, now / 1000);
+    }
   };
 })();
 
