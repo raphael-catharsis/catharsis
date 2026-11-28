@@ -1223,7 +1223,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v95';
+const VERSION = 'v96';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1591,7 +1591,7 @@ function frame0(now) {
   game.left = pressed[LEFT]; game.right = pressed[RIGHT]; game.up = pressed[UP]; game.down = pressed[DOWN]; game.jump = pressed[JUMP]; game.attack = pressed[ATTACK];
   if (!title && !paused && W >= H) game.update(dt);
   const c = ctx; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
-  { const tg = game.streak >= 10 && !game.gameOver ? Math.min(0.6, (game.streak - 9) / 30) : 0; RAGEV += (tg - RAGEV) * Math.min(1, dt * (tg < RAGEV ? 7 : 1.5)); if (RAGEV < 0.01 && tg === 0) RAGEV = 0;
+  { let tg = game.streak >= 10 && !game.gameOver ? Math.min(0.6, (game.streak - 9) / 30) : 0; if (typeof RB !== 'undefined' && RB.on && !game.gameOver) tg = 0.6; RAGEV += (tg - RAGEV) * Math.min(1, dt * (tg < RAGEV ? 7 : 1.5)); if (RAGEV < 0.01 && tg === 0) RAGEV = 0;
     if (RAGEV > 0.35 && !RAGE_BLOOD) { RAGE_BLOOD = true; RAGE_PREV = BLOOD_HEX; setBloodColor('#ff6a00'); } else if (RAGEV < 0.15 && RAGE_BLOOD) { RAGE_BLOOD = false; setBloodColor(RAGE_PREV || '#000000'); } }
   const zm = store.get('zoom', 0.8); TOPX = VIEW_H * (1 / zm - 1) + 10; const s0 = H / VIEW_H, s = s0 * zm, viewW = W / s, camX = game.player.x - viewW / 2, oy = H - VIEW_H * s;
   if (doom) drawDoom(c, W, H, camX, viewW, zm); else { c.save(); c.translate(0, oy); c.scale(s, s); c.translate(-camX, 0); drawWorld(c, game, camX, viewW); c.restore(); drawHud(c, game, W, H, s0); }
@@ -2365,10 +2365,7 @@ function pmTick(now) {   // appele a chaque image : detecte un PC lent (images >
         item('Importer un son', () => pickFile('audio/*', f => { if (f.size > 1500000) { toast('Fichier trop gros (max 1,5 Mo)'); return; } const r = new FileReader(); r.onload = () => { const l = sbUserList(); l.push({ name: f.name.slice(0, 24), b64: r.result.split(',')[1] }); store.set('sbUser', l); store.set('hitOff', false); store.set('hitSel', 10 + l.length); myHitBuf = null; loadMyHit.tried = 0; sndInit(); loadMyHit().then(() => { playMyHit.last = 0; playMyHit(); }); toast('Son importe'); }; r.readAsDataURL(f); })));
     },
     VIDEO: d => { d.append(item('Video de fond (lien YouTube)', () => askVideo()), item('Musique de fond', () => askMusic()), item('Volumes et autres sons', () => askSound())); },
-    SPECIAL: d => {
-      const tk = game.tokens || 0;
-      d.append(item('Crotte geante (30 tokens)' + (tk >= 30 ? '' : ' - pas assez'), () => doSpecial('poo')), item('Jet d\'urine surpuissant (40 tokens)' + (tk >= 40 ? '' : ' - pas assez'), () => doSpecial('pee')), item('Tokens : ' + tk, () => { }));
-    },
+    SPECIAL: d => { spMenu(d, item); },
     ARMES: d => { d.append(item('Armes et reglages de jeu', () => askWeapons())); },
     MODE: d => {
       d.append(item('Frénésie (flashs + vibration) : ' + ['Aucune', 'Douce', 'Forte'][frenMode()], () => store.set('frenMode', (frenMode() + 1) % 3)), item('Doom : ' + (doom ? 'ON' : 'OFF'), () => { doom = !doom; store.set('doom', doom); }),
@@ -2420,7 +2417,7 @@ function doSpecial(k) {
     }
     if (SP.jet > 0 && p) {
       SP.jet -= dt; for (let k = 0; k < 3; k++) gooShoot(g, 'y', true, 2.6);
-      for (const e of g.enemies) { if (e.dead() || SP.hit.has(e)) continue; const rel = (e.x - p.x) * SP.dir; if (rel > 0 && rel < 560 && Math.abs(e.y - p.y) < 30) { SP.hit.add(e); spPush(e, SP.dir, 1700, 'y'); } }
+      for (const e of g.enemies) { if (e.dead() || SP.hit.has(e)) continue; const rel = (e.x - p.x) * SP.dir; if (rel > 0 && rel < 560 * (window.SPPOW || 1) && Math.abs(e.y - p.y) < 30) { SP.hit.add(e); spPush(e, SP.dir, 1700 * (window.SPPOW || 1), 'y'); } }
     }
     return r;
   };
@@ -2552,12 +2549,14 @@ function frenTunnel(dt) {
   for (const p of tunP) { p.d -= dt * diag * p.v * (0.6 + k); p.a += dt * 0.5; if (p.d < r0 * 0.6) { p.d = diag * (0.95 + Math.random() * 0.2); p.a = Math.random() * 6.283; } if (p.d > r0 * 0.7) { g.fillStyle = Math.random() < 0.15 ? 'rgba(255,255,255,0.55)' : 'rgba(150,10,20,0.6)'; g.beginPath(); g.arc(W / 2 + Math.cos(p.a) * p.d, H / 2 + Math.sin(p.a) * p.d * 0.75, p.s, 0, 7); g.fill(); } }
 }
 
-// ---- v95 : bouton SPECIAL tactile + furie => excrements LIQUIDES (permanents) ----
-const LIQ_T = 0.2;   // seuil de furie (RAGEV) pour que les excrements deviennent liquides
+// ---- v95/v96 : bouton SPECIAL tactile, barre de RAGE, mode rage (speciaux gratuits + excrements LIQUIDES permanents), speciaux a debloquer ----
+const RB = { v: 0, on: false, k0: 0 };   // barre de rage 0..1, mode rage actif
+const RB_PER_KILL = 0.06, RB_RAGE_SEC = 12;
 {
   const og = gooShoot;
   gooShoot = function (g, type, jet, pw) {
-    if (type === 'b' && !jet && typeof RAGEV !== 'undefined' && RAGEV > LIQ_T) { try { liqBurst(g, Math.min(1, (RAGEV - LIQ_T) / 0.4), pw || 1, 1); return; } catch (e) { } }
+    if (jet && pw === 2.6 && window.SPPOW) pw = pw * window.SPPOW;
+    if (type === 'b' && !jet && RB.on) { try { liqBurst(g, 1, pw || 1, 1); return; } catch (e) { } }
     return og(g, type, jet, pw);
   };
 }
@@ -2576,21 +2575,66 @@ function liqBurst(g, k, pw, mult) {
     return r;
   };
 }
-function spPress() { spPress.t = performance.now(); }
-function spRelease() {
-  const held = performance.now() - (spPress.t || 0); if (title || paused || game.gameOver) return;
-  if (held > 450) { doSpecial('pee'); return; }
-  const rage = typeof RAGEV !== 'undefined' && RAGEV > LIQ_T;
-  if (rage) { const tk = game.tokens || 0; if (SP.cd > 0) { toast('Recharge...'); return; } if (tk < SP.COST.poo) { toast(SP.COST.poo + ' tokens pour cette attaque (tu as ' + tk + ')'); return; } doSpecial('poo'); liqBurst(game, 1, 1.4, 3); game.notice = 'FURIE : EXCREMENT LIQUIDE !'; game.noticeT = 1.4; }
-  else doSpecial('poo');
+
+// ---- barre de rage ----
+const SPL = [
+  { id: 'poo', name: 'MERDE', full: 'Crotte geante', xp: 0 },
+  { id: 'pee', name: 'PISSE', full: "Jet d'urine surpuissant", xp: 0 },
+  { id: 'flood', name: 'DELUGE', full: 'Deluge liquide (giclee de merde liquide)', xp: 25 },
+  { id: 'rain', name: 'PLUIE', full: 'Pluie de pisse (tout autour)', xp: 60 }
+];
+SP.COST.poo = 0; SP.COST.pee = 0;
+const spOpen = s => (store.get('xp', 0) >= s.xp);
+const spSelIdx = () => { let i = store.get('spSel', 0); if (!SPL[i] || !spOpen(SPL[i])) i = 0; return i; };
+const spPow = () => RB.on ? 1.8 : 1 + 0.8 * RB.v;
+{
+  const u = Game.prototype.update;
+  Game.prototype.update = function (dt) {
+    const r = u.call(this, dt), g = this, k = g.kills || 0;
+    if (g.gameOver || title) { if (k < RB.k0 || g.gameOver) { } }
+    if (k < RB.k0) RB.k0 = k;
+    if (k > RB.k0) { if (!RB.on) RB.v = Math.min(1, RB.v + RB_PER_KILL * (k - RB.k0)); RB.k0 = k; }
+    if (g.gameOver && (RB.v || RB.on)) { RB.v = 0; RB.on = false; window.SPPOW = 1; }
+    if (RB.on) { RB.v = Math.max(0, RB.v - dt / RB_RAGE_SEC); if (RB.v <= 0) { RB.on = false; g.notice = 'La rage retombe'; g.noticeT = 1.2; } }
+    else if (RB.v >= 1) { RB.on = true; RB.v = 1; g.notice = 'MODE RAGE ! Speciaux illimites'; g.noticeT = 2; try { gooSnd('splash'); } catch (e) { } }
+    else RB.v = Math.max(0, RB.v - dt * 0.01);
+    spUi();
+    return r;
+  };
+  const rs = Game.prototype.reset; Game.prototype.reset = function () { const o = rs.apply(this, arguments); RB.v = 0; RB.on = false; RB.k0 = 0; window.SPPOW = 1; return o; };
 }
-window.__spDown = spPress; window.__spUp = spRelease;
+function spLaunch() {
+  const g = game; if (title || g.gameOver || paused) return;
+  const s = SPL[spSelIdx()]; if (SP.cd > 0) { toast('Recharge...'); return; }
+  const pw = spPow(); window.SPPOW = pw;
+  if (s.id === 'poo') { const n0 = SP.list.length; doSpecial('poo'); for (let i = n0; i < SP.list.length; i++) { const b = SP.list[i]; b.r *= pw; b.vx *= 0.8 + 0.4 * pw; } if (RB.on) { liqBurst(g, 1, 1.4, 3); g.notice = 'RAGE : EXCREMENT LIQUIDE !'; g.noticeT = 1.4; } }
+  else if (s.id === 'pee') { doSpecial('pee'); SP.jet *= pw; }
+  else if (s.id === 'flood') { SP.cd = 2; liqBurst(g, 1, 1.4 * pw, 4); g.notice = 'DELUGE !'; g.noticeT = 1.2; }
+  else if (s.id === 'rain') { SP.cd = 2; const p = g.player; gooInit(g); for (let i = 0; i < Math.round(60 * pw) && g.goo.length < 700; i++) g.goo.push({ x: p.x, y: p.y, z: (p.z || 0) + 50, vx: (Math.random() - 0.5) * 800, vz: 120 + Math.random() * 240, type: 'y', jet: true, sz: 1, vy: (Math.random() - 0.5) * 220 }); gooSnd('water'); g.notice = 'PLUIE !'; g.noticeT = 1.2; }
+  if (RB.on) SP.cd = Math.min(SP.cd, 0.4);
+}
+function spCycle() { let i = spSelIdx(); for (let n = 1; n <= SPL.length; n++) { const j = (i + n) % SPL.length; if (spOpen(SPL[j])) { i = j; break; } } store.set('spSel', i); toast('Special : ' + SPL[i].name); spUi(); }
+function spMenu(d, item) {
+  const xp = store.get('xp', 0), sel = spSelIdx();
+  SPL.forEach((s, i) => d.append(item((i === sel ? '> ' : '') + s.full + (spOpen(s) ? '' : ' (verrouille : ' + s.xp + ' XP, tu as ' + xp + ')') + (i === sel ? ' <' : ''), () => { if (!spOpen(s)) { toast('Verrouille : ' + s.xp + ' XP (tu as ' + xp + ')'); return; } store.set('spSel', i); toast('Special : ' + s.name); spUi(); })));
+  d.append(item('Rage : ' + Math.round(RB.v * 100) + '%' + (RB.on ? ' (ACTIVE : speciaux gratuits)' : ' (pleine = speciaux illimites)'), () => { }));
+}
+let spBtnEl, spBar, spBar2, spLbl;
+function spUi() {
+  if (!spBtnEl) return; const sel = SPL[spSelIdx()], v = Math.round(RB.v * 100) + '%';
+  if (spLbl && spLbl.textContent !== sel.name + (RB.on ? ' !' : '')) spLbl.textContent = sel.name + (RB.on ? ' !' : '');
+  spBar.style.width = v; spBar2.style.width = v; spBtnEl.style.background = RB.on ? 'rgba(190,20,255,.95)' : 'rgba(120,30,160,.9)'; spBtnEl.style.boxShadow = RB.on ? '0 0 14px #c0f' : '';
+}
+window.__spDown = () => { spLaunch.t = performance.now(); };
+window.__spUp = () => { const held = performance.now() - (spLaunch.t || 0); if (held > 450) spCycle(); else spLaunch(); };
 (function () {
-  const b = document.createElement('button'); b.id = 'spBtn'; b.textContent = 'SPÉCIAL';
-  b.style.cssText = 'position:fixed;right:calc(2.6vw + 102px);top:39%;z-index:5;width:92px;height:42px;font:bold 13px sans-serif;color:#fff;border:2px solid #fff;border-radius:12px;background:rgba(120,30,160,.9);touch-action:none;padding:0';
+  const b = document.createElement('button'); b.id = 'spBtn'; spBtnEl = b;
+  b.innerHTML = '<div style="font-size:13px">SPÉCIAL</div><div id="spLbl" style="font-size:10px;opacity:.9">MERDE</div><div style="height:6px;background:#222;margin:2px 6px 0"><div id="spBar" style="height:6px;width:0;background:#e0a0ff"></div></div>';
+  b.style.cssText = 'position:fixed;right:calc(2.6vw + 102px);top:39%;z-index:5;width:92px;height:50px;font:bold 13px sans-serif;color:#fff;border:2px solid #fff;border-radius:12px;background:rgba(120,30,160,.9);touch-action:none;padding:0;overflow:hidden';
   document.body.appendChild(b); b.addEventListener('contextmenu', e => e.preventDefault());
-  // souris / PC (les doigts passent par le gestionnaire de fenetre)
-  b.addEventListener('mousedown', e => { if (e.pointerType) return; });
+  spLbl = b.querySelector('#spLbl'); spBar = b.querySelector('#spBar');
+  const w = document.createElement('div'); w.style.cssText = 'position:fixed;left:12px;top:23px;width:min(34vw,220px);height:5px;background:#222;border:1px solid #000;z-index:4;pointer-events:none'; w.innerHTML = '<div style="height:5px;width:0;background:#b030ff"></div>'; document.body.appendChild(w); spBar2 = w.firstChild;
+  spUi();
 })();
 
 
