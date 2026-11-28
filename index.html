@@ -1212,7 +1212,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v88';
+const VERSION = 'v89';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -2356,7 +2356,7 @@ function pmTick(now) {   // appele a chaque image : detecte un PC lent (images >
     },
     ARMES: d => { d.append(item('Armes et reglages de jeu', () => askWeapons())); },
     MODE: d => {
-      d.append(item('Doom : ' + (doom ? 'ON' : 'OFF'), () => { doom = !doom; store.set('doom', doom); }),
+      d.append(item('Frénésie (flashs + vibration) : ' + ['Aucune', 'Douce', 'Forte'][frenMode()], () => store.set('frenMode', (frenMode() + 1) % 3)), item('Doom : ' + (doom ? 'ON' : 'OFF'), () => { doom = !doom; store.set('doom', doom); }),
         item('Mode infini : ' + (game.unlimited ? 'ON' : 'OFF'), () => { game.unlimited = !game.unlimited; store.set('unlimited', game.unlimited); if (game.unlimited && game.gameOver) game.reset(); }),
         item('Sol en perspective : ' + (R.persp ? 'ON' : 'OFF'), () => { R.persp = !R.persp; store.set('persp', R.persp); }),
         item('Version : ' + VERSION, () => { }));
@@ -2416,6 +2416,32 @@ function doSpecial(k) {
   };
 })();
 window.doSpecial = doSpecial;
+
+// ---- v89 : jauge de frenesie (cadence des coups) -> pitch, volume, vibration/flash, agitation des bots ----
+const FREN = { v: 0, fl: 0, ft: 0 };
+const frenMode = () => store.get('frenMode', 1);   // 0 aucun, 1 doux, 2 fort
+{
+  const pmh = playMyHit;
+  playMyHit = function () { FREN.v = Math.min(1, FREN.v + 0.075); const o = Snd.sfxVol; Snd.sfxVol = o * (0.6 + 0.7 * FREN.v); try { pmh(); } finally { Snd.sfxVol = o; } };
+  playMyHit.last = 0; playMyHit.combo = 0;
+  // le pitch dépend de la jauge (monte avec la cadence, retombe en ~2 s sans coup) et le volume aussi
+  Object.defineProperty(playMyHit, 'combo', { get() { return FREN.v * 100; }, set(v) { } });
+  const gv = Snd.sfxVol; void gv;
+  const oUpd = Game.prototype.update;
+  Game.prototype.update = function (dt) { FREN.v = Math.max(0, FREN.v - dt * 0.5); frenFx(dt); return oUpd.call(this, dt); };
+  const sm = Game.prototype.speedMul; Game.prototype.speedMul = function () { return sm.call(this) * (1 + 0.45 * FREN.v); };
+  const ch = Game.prototype.chaos; Game.prototype.chaos = function () { return Math.min(1.9, ch.call(this) + 0.6 * FREN.v); };
+}
+let frenOv = null;
+function frenFx(dt) {
+  const m = frenMode(), cvs = document.getElementById('c') || document.querySelector('canvas');
+  if (!frenOv) { frenOv = document.createElement('div'); frenOv.style.cssText = 'position:fixed;inset:0;z-index:3;pointer-events:none;background:#fff;opacity:0'; document.body.appendChild(frenOv); }
+  if (!m || FREN.v < 0.25 || paused) { frenOv.style.opacity = 0; if (cvs) cvs.style.transform = ''; return; }
+  const k = (FREN.v - 0.25) / 0.75, amp = (m === 2 ? 5 : 2.5) * k;
+  if (cvs) cvs.style.transform = 'translate(' + ((Math.random() - 0.5) * amp).toFixed(1) + 'px,' + ((Math.random() - 0.5) * amp).toFixed(1) + 'px)';
+  FREN.ft -= dt; if (FREN.ft <= 0 && FREN.v > 0.55) { FREN.ft = 1 / 3; FREN.fl = (m === 2 ? 0.22 : 0.1) * k; }   // 3 flashs/s maximum
+  FREN.fl = Math.max(0, FREN.fl - dt * 2.5); frenOv.style.opacity = FREN.fl.toFixed(3);
+}
 
 
 </script></body></html>
