@@ -1254,7 +1254,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v118';
+const VERSION = 'v119';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -3076,6 +3076,19 @@ function hitDG() { if (!HDG || HDG.context !== Snd.ctx) { HDG = Snd.ctx.createGa
   ['touchend', 'click', 'pointerup', 'keydown'].forEach(n => addEventListener(n, unlock, true));
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { try { if (Snd.ctx && Snd.ctx.state !== 'running') Snd.ctx.resume(); } catch (e) { } } });
   setInterval(() => { try { if (Snd.ready && Snd.ctx.state !== 'running' && !document.hidden) Snd.ctx.resume(); } catch (e) { } }, 1500);
+})();
+// v119 : glissade courte quand on attaque en etant sur une flaque (sang / liquide au sol)
+(function () {
+  const sw = SFX.swing; let lt = 0;
+  SFX.swing = function () {
+    try {
+      const g = game, p = g && g.player, n = performance.now();
+      if (p && g.stains && !p.dead() && n - lt > 250) {
+        for (let i = g.stains.length - 1; i >= 0 && i > g.stains.length - 400; i--) { const s = g.stains[i]; if (s && s.r >= 5 && Math.abs(s.x - p.x) < s.r + 8 && Math.abs(s.y - p.y) < 10 + s.r * 0.35) { p.knockVx = (p.knockVx || 0) + (p.facing || 1) * 230; lt = n; break; } }
+      }
+    } catch (e) { }
+    return sw.apply(this, arguments);
+  };
 })();
 
 
