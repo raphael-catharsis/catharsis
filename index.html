@@ -1249,7 +1249,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v110';
+const VERSION = 'v111';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -2671,10 +2671,10 @@ FREN.maxX = 0; FREN.endHit = false; FREN.dead = false;
 let dlyNode = null;
 function frenImpact() {
   try {
-    if (!Snd.ctx || !Snd.ready) return; const c = Snd.ctx, t = c.currentTime, ks = FREN.ks, dist = Math.min(1, ks / 14);
+    if (!Snd.ctx || !Snd.ready) return; const c = Snd.ctx, t = c.currentTime, ks = FREN.ks, dist = 0;   /* v111 : plus de distorsion */
     const o = c.createOscillator(), og = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(190, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.16); og.gain.setValueAtTime(Snd.sfxVol * 1.0, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
     const n = Math.floor(c.sampleRate * 0.05), nb = c.createBuffer(1, n, c.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < n; i++) nd[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2); const ns = c.createBufferSource(); ns.buffer = nb; const ng = c.createGain(); ng.gain.value = Snd.sfxVol * 0.8;
-    const ws = c.createWaveShaper(), k = 1 + dist * 60, cur = new Float32Array(512); for (let i = 0; i < 512; i++) { const x = i / 256 - 1; cur[i] = Math.tanh(x * k) / Math.tanh(k) * (1 - 0.15 * dist); } ws.curve = cur; ws.oversample = '2x';
+    const ws = c.createWaveShaper(), k = 1 + dist * 60, cur = new Float32Array(512); for (let i = 0; i < 512; i++) { const x = i / 256 - 1; cur[i] = x; } ws.curve = cur; ws.oversample = '2x';
     const mix = c.createGain(); mix.gain.value = 1 / (1 + dist * 0.6); o.connect(og); og.connect(ws); ns.connect(ng); ng.connect(ws); ws.connect(mix); mix.connect(Snd.master);
     if (!verbIn) frenVerbInit(); if (verbIn) { const s = c.createGain(); s.gain.value = 0.55; mix.connect(s); s.connect(verbIn); }
     if (!dlyNode) { const d = c.createDelay(1), fb = c.createGain(), wet = c.createGain(); d.delayTime.value = 0.19; fb.gain.value = 0.38; wet.gain.value = 0.5; dlyNode = c.createGain(); dlyNode.connect(d); d.connect(fb); fb.connect(d); d.connect(wet); wet.connect(Snd.master); }
@@ -2703,8 +2703,8 @@ function frenTunnel(dt) {
 let hfxIR = null; const hfxCurves = {};
 function hitFx(e) {
   if (e < 0.85 || !Snd.ctx || !myHitG || !Snd.master) return; const c = Snd.ctx;
-  const dist = Math.min(1, (e - 0.85) / 0.15), wet = e > 0.96 ? Math.min(1, (e - 0.96) / 0.04) : 0;
-  const q = Math.round(dist * 4); if (!hfxCurves[q]) { const n = 1024, cu = new Float32Array(n), k = 4 + q * 22; for (let i = 0; i < n; i++) { const x = i * 2 / (n - 1) - 1; cu[i] = Math.tanh(k * x) / Math.tanh(k); } hfxCurves[q] = cu; }
+  const dist = 0, wet = e > 0.96 ? Math.min(1, (e - 0.96) / 0.04) : 0;
+  const q = 0; if (!hfxCurves[q]) { const n = 1024, cu = new Float32Array(n); for (let i = 0; i < n; i++) { cu[i] = i * 2 / (n - 1) - 1; }   /* courbe lineaire: pas de saturation */ hfxCurves[q] = cu; }
   const ws = c.createWaveShaper(); ws.curve = hfxCurves[q]; ws.oversample = '2x'; const pre = c.createGain(); pre.gain.value = 1 + dist * 1.5; const post = c.createGain(); post.gain.value = 1 / (1 + dist * 1.2);
   try { myHitG.disconnect(); } catch (x) { return; }
   myHitG.connect(pre); pre.connect(ws); ws.connect(post); post.connect(Snd.master);
