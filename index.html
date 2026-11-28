@@ -1145,7 +1145,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v69';
+const VERSION = 'v70';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1223,8 +1223,6 @@ function askImage(slot) {
 function askGround() {
   openPanel('Sol', b => {
     TEX_NAMES.forEach((n, i) => b.appendChild(btn(n, () => { setGround(i); closePanel(); })));
-    for (const [k, lab, key] of [['y', "Couleur de l'urine", 'gcY'], ['b', 'Couleur des excrements', 'gcB']]) { const d = document.createElement('div'); d.className = 'row'; const l = document.createElement('label'); l.textContent = lab; const ci = document.createElement('input'); ci.type = 'color'; ci.value = GC[k]; ci.style.height = '40px'; ci.oninput = () => { GC[k] = ci.value; store.set(key, ci.value); }; d.append(l, ci); b.appendChild(d); }
-    { const d = document.createElement('div'); d.className = 'row'; const l = document.createElement('label'); l.textContent = 'Couleur du sang (noir par defaut)'; const ci = document.createElement('input'); ci.type = 'color'; ci.value = store.get('bloodHex2', '#000000'); ci.style.height = '40px'; ci.oninput = () => { setBloodColor(ci.value); store.set('bloodHex2', ci.value); }; d.append(l, ci); b.appendChild(d); }
     b.appendChild(btn(R.classic ? 'Revenir au DAMIER (par defaut)' : 'Decor et persos dessines (classique)', () => { R.classic = !R.classic; store.set('classic', R.classic); closePanel(); }));
     b.appendChild(btn('Mon image (sol)', () => pickFile('image/*', async f => { const c = await fileToImage(f, 600, false); if (!c) return; store.set('img_sol', c.toDataURL('image/png')); R.groundImg = c; store.set('ground', 100); closePanel(); })));
     b.appendChild(btn(R.persp ? 'Sol en perspective : ACTIVE (appuie pour desactiver)' : 'Sol en perspective : desactive (appuie pour activer)', () => { R.persp = !R.persp; store.set('persp', R.persp); closePanel(); }));
@@ -1369,7 +1367,7 @@ function askVideo() {
 
 /* ---- boutons du jeu (memes dispositions qu'Android) ---- */
 const LEFT = 0, RIGHT = 1, UP = 2, DOWN = 3, JUMP = 4, ATTACK = 5, LABELS = ['<', '>', '^', 'v', 'SAUT', 'COUP'];
-const BTN_LABELS = ['DECOR', 'ENNEMI', 'PERSO', 'DOOM', '', 'VIDEO', 'SOL', 'MUSIQUE', 'SON', 'ARME', 'SANG', 'HIT'], NB = 12;
+const BTN_LABELS = ['DECOR', 'ENNEMI', 'PERSO', 'DOOM', '', 'VIDEO', 'SOL', 'MUSIQUE', 'SON', 'ARME', 'SANG', 'HIT'], NB = 0;
 const bxy = [], pressed = new Array(6).fill(false); let br, dpx, dpy, pickX, pickY, pickR, pickStep;
 function bxOf(i) { return pickX - i * pickStep; } function byOf(i) { return pickY; }
 function layout(w, h) {
@@ -2165,6 +2163,63 @@ function pmTick(now) {   // appele a chaque image : detecte un PC lent (images >
     } catch (e) { }
     return r;
   };
+})();
+
+/* ---- v70 : menus du haut. Petits carres (contour blanc, fond noir, texte blanc). Un tap ouvre un menu deroulant vers le bas. ---- */
+(function () {
+  const bar = document.createElement('div'), dd = document.createElement('div');
+  bar.id = 'topbar'; dd.id = 'topdd';
+  const st = document.createElement('style');
+  st.textContent = '#topbar{position:fixed;top:6px;right:8px;z-index:4;display:flex;gap:5px;touch-action:manipulation}' +
+    '#topbar button{width:clamp(52px,11vh,64px);height:clamp(36px,8vh,48px);background:#000;color:#fff;border:2px solid #fff;border-radius:3px;font:bold 9px/1.1 sans-serif;padding:0;text-align:center;overflow:hidden}' +
+    '#topbar button.open{background:#fff;color:#000}' +
+    '#topdd{position:fixed;z-index:4;display:none;background:#000;border:2px solid #fff;border-radius:3px;min-width:190px;max-width:80vw;max-height:70vh;overflow:auto;padding:3px}' +
+    '#topdd button{display:block;width:100%;min-height:34px;margin:2px 0;background:#000;color:#fff;border:1px solid #777;border-radius:2px;font:13px sans-serif;text-align:left;padding:6px 10px}' +
+    '#topdd .row{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#fff;font:13px sans-serif;padding:6px 8px;border:1px solid #777;margin:2px 0}' +
+    '#topdd input[type=color]{width:56px;height:34px;border:2px solid #fff;background:#000;padding:0}';
+  document.head.appendChild(st); document.body.append(bar, dd);
+  let cur = null;
+  function close() { dd.style.display = 'none'; dd.innerHTML = ''; cur = null; for (const b of bar.children) b.classList.remove('open'); }
+  function item(label, fn) { const b = document.createElement('button'); b.textContent = label; b.onclick = () => { close(); fn(); }; return b; }
+  function colorRow(label, get, set) { const r = document.createElement('div'); r.className = 'row'; const l = document.createElement('span'); l.textContent = label; const i = document.createElement('input'); i.type = 'color'; i.value = get(); i.oninput = () => set(i.value); r.append(l, i); return r; }
+  function resetImages() {
+    for (const s of [0, 1, 2, 4]) { setSlot(s, null); store.set('img_' + SLOT_KEYS[s], null); }
+    store.set('img_sol', null); setGround(-1); R.classic = false; store.set('classic', false); toast('Tout est remis en damier');
+  }
+  const MENUS = {
+    COULEUR: d => {
+      d.append(colorRow('Sang', () => store.get('bloodHex2', '#000000'), v => { setBloodColor(v); store.set('bloodHex2', v); }),
+        colorRow('Urine', () => GC.y, v => { GC.y = v; store.set('gcY', v); }),
+        colorRow('Excrements', () => GC.b, v => { GC.b = v; store.set('gcB', v); }),
+        item('Remettre les couleurs d\'origine', () => { setBloodColor('#000000'); store.set('bloodHex2', '#000000'); GC.y = '#E0CC30'; GC.b = '#5A3410'; store.set('gcY', GC.y); store.set('gcB', GC.b); toast('Couleurs d\'origine'); }));
+    },
+    IMAGE: d => {
+      d.append(item('Perso', () => askImage(0)), item('Ennemis', () => askImage(1)), item('Decor (fond)', () => askImage(2)), item('Arme', () => askImage(4)),
+        item('Sol : textures / mon image', () => askGround()), item('Reinitialiser (tout en damier)', resetImages));
+    },
+    SON: d => {
+      d.append(item('Sons de coup (Son 1, Son 2, ajouter)', () => askSoundboard()), item('Musique', () => askMusic()), item('Volumes et autres sons', () => askSound()));
+    },
+    VIDEO: d => { d.append(item('Video de fond (lien YouTube)', () => askVideo())); },
+    ARMES: d => { d.append(item('Armes et reglages de jeu', () => askWeapons())); },
+    MODE: d => {
+      d.append(item('Doom : ' + (doom ? 'ON' : 'OFF'), () => { doom = !doom; store.set('doom', doom); }),
+        item('Mode infini : ' + (game.unlimited ? 'ON' : 'OFF'), () => { game.unlimited = !game.unlimited; store.set('unlimited', game.unlimited); if (game.unlimited && game.gameOver) game.reset(); }),
+        item('Sol en perspective : ' + (R.persp ? 'ON' : 'OFF'), () => { R.persp = !R.persp; store.set('persp', R.persp); }),
+        item('Version : ' + VERSION, () => { }));
+    }
+  };
+  for (const name of Object.keys(MENUS)) {
+    const b = document.createElement('button'); b.textContent = name;
+    b.onclick = e => {
+      e.stopPropagation(); if (cur === name) { close(); return; } close(); cur = name; b.classList.add('open'); MENUS[name](dd);
+      const r = b.getBoundingClientRect(); dd.style.display = 'block'; dd.style.top = (r.bottom + 4) + 'px';
+      const w = dd.offsetWidth; dd.style.left = Math.max(4, Math.min(innerWidth - w - 4, r.right - w)) + 'px';
+    };
+    bar.appendChild(b);
+  }
+  document.addEventListener('pointerdown', e => { if (cur && !dd.contains(e.target) && !bar.contains(e.target)) close(); }, true);
+  window.closeTopMenu = close;
 })();
 
 
