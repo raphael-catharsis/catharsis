@@ -1145,7 +1145,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v70';
+const VERSION = 'v71';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1435,18 +1435,18 @@ const LET = {
   H: [[[0, 0], [0, 6]], [[4, 0], [4, 6]], [[0, 3.1], [4, 2.9]]], R: [[[0, 6], [0, 0], [3, 0], [4, 1], [4, 2.3], [3, 3.2], [0, 3.2]], [[2, 3.2], [4, 6]]],
   S: [[[4, .8], [1, 0], [0, 1], [0, 2.2], [1, 3], [3, 3], [4, 4], [4, 5], [3, 6], [0, 5.2]]], I: [[[2, 0], [2, 6]], [[.8, 0], [3.2, 0]], [[.8, 6], [3.2, 6]]]
 };
-function drawMetalTitle(c, w, h) {
-  const t = C.TITLE, lh = Math.min(h * .15, w / (t.length * 1.5)), u = lh / 6, adv = 5.3 * u, total = adv * t.length - 1.3 * u, x0 = w / 2 - total / 2, y0 = h * .3, rg = mulberry(11);
-  const jy = [], jh = []; for (let i = 0; i < t.length; i++) { jy.push((rg() - .5) * u * .9); jh.push(1 + (rg() - .5) * .14); }
-  c.lineJoin = 'miter'; c.lineCap = 'square';
-  const chrome = c.createLinearGradient(0, y0, 0, y0 + lh); [[0, '#fff'], [.45, '#B9C4DA'], [.55, '#4F5F82'], [1, '#DDE6F5']].forEach(s => chrome.addColorStop(s[0], s[1]));
+function drawMetalTitle(c, w, h) {   // v71 : titre facon pinceau japonais (encre noire + blanc casse, soleil rouge), sans traits rouges
+  const t = C.TITLE, lh = Math.min(h * .17, w / (t.length * 1.45)), u = lh / 6, adv = 5.5 * u, total = adv * t.length - 1.4 * u, x0 = w / 2 - total / 2, y0 = h * .27, rg = mulberry(11);
+  const jy = [], jh = []; for (let i = 0; i < t.length; i++) { jy.push((rg() - .5) * u * .7); jh.push(1 + (rg() - .5) * .1); }
+  c.save(); c.fillStyle = '#C8102E'; c.beginPath(); c.arc(w / 2, y0 + lh * .5, lh * 1.25, 0, 7); c.fill();
+  c.lineJoin = 'round'; c.lineCap = 'round';
   for (let pass = 0; pass < 3; pass++) for (let i = 0; i < t.length; i++) {
-    const st = LET[t[i]]; if (!st) continue; const ox = x0 + i * adv, oy = y0 + jy[i], off = pass === 0 ? u * .35 : 0;
-    c.lineWidth = pass === 1 ? u * 1.9 : pass === 0 ? u * 1.3 : u * .85; c.strokeStyle = pass === 2 ? chrome : pass === 0 ? '#B3121A' : '#000';
-    for (const s of st) { c.beginPath(); s.forEach((p, k) => { const px = ox + (p[0] + (6 - p[1]) * .12) * u + off, py = oy + p[1] * u * jh[i] + off; k ? c.lineTo(px, py) : c.moveTo(px, py); }); c.stroke(); }
+    const st = LET[t[i]]; if (!st) continue; const ox = x0 + i * adv, oy = y0 + jy[i], off = pass === 0 ? u * .3 : 0;
+    c.lineWidth = pass === 0 ? u * 2.7 : pass === 1 ? u * 2.2 : u * 1.25; c.strokeStyle = pass === 2 ? '#F4EEDC' : '#0A0A0A';
+    for (const s of st) { c.beginPath(); s.forEach((p, k) => { const px = ox + (p[0] + (6 - p[1]) * .14) * u + off, py = oy + p[1] * u * jh[i] + off; k ? c.lineTo(px, py) : c.moveTo(px, py); }); c.stroke(); }
   }
-  c.fillStyle = '#B3121A'; c.beginPath(); c.moveTo(x0, y0 + lh + u * 1.6);
-  for (let x = x0; x < x0 + total; x += u * 1.6) { c.lineTo(x + u * .8, y0 + lh + u * 2.6); c.lineTo(x + u * 1.6, y0 + lh + u * 1.6); } c.closePath(); c.fill();
+  c.fillStyle = '#F4EEDC'; c.strokeStyle = '#0A0A0A'; c.textAlign = 'center'; c.textBaseline = 'middle'; const fs = lh * .62; c.font = `bold ${fs}px "Noto Serif CJK JP","Noto Sans CJK JP","Hiragino Mincho ProN","Yu Mincho",serif`; c.lineWidth = fs * .12;
+  c.strokeText('\u30AB\u30BF\u30EB\u30B7\u30B9', w / 2, y0 + lh * 1.55); c.fillText('\u30AB\u30BF\u30EB\u30B7\u30B9', w / 2, y0 + lh * 1.55); c.restore();
 }
 
 /* ---- entrees ---- */
@@ -2141,8 +2141,8 @@ function pmTick(now) {   // appele a chaque image : detecte un PC lent (images >
 
 /* ---- v68 : son de charge du COUP (appui long) : pitch qui monte pendant ~1,3 s, bien audible. Synthetise. ---- */
 (function () {
-  let o = null, o2 = null, g = null, lfo = null;
-  function stop() { if (!o) return; try { const t = Snd.ctx.currentTime; g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0.0001, t, 0.03); o.stop(t + 0.12); o2.stop(t + 0.12); lfo.stop(t + 0.12); } catch (e) { } o = null; }
+  let o = null, o2 = null, g = null, lfo = null, bp = null, og = null;
+  function stop() { if (!o) return; try { const t = Snd.ctx.currentTime; g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0.0001, t, 0.03); o.stop(t + 0.2); o2.stop(t + 0.2); } catch (e) { } o = null; }
   const u = Game.prototype.update;
   Game.prototype.update = function (dt) {
     const r = u.call(this, dt);
@@ -2150,16 +2150,16 @@ function pmTick(now) {   // appele a chaque image : detecte un PC lent (images >
       const ctx = Snd.ctx, on = ctx && STRIKE.t >= 0.12 && !(this.weapon && this.weapon.gun) && !(this.player && this.player.dead());
       if (!on) { stop(); return r; }
       if (ctx.state === 'suspended') ctx.resume();
-      const k = Math.min(1, (STRIKE.t - 0.12) / (STRIKE.full - 0.12)), f = 150 * Math.pow(9, k), t = ctx.currentTime, vol = Math.min(0.7, 0.42 * (Snd.sfxVol || 0.35) / 0.35);
+      const k = Math.min(1, (STRIKE.t - 0.12) / (STRIKE.full - 0.12)), f = 150 * Math.pow(9, k), t = ctx.currentTime, vol = Math.min(0.5, 0.3 * (Snd.sfxVol || 0.35) / 0.35);
       if (!o) {
-        o = ctx.createOscillator(); o2 = ctx.createOscillator(); g = ctx.createGain(); lfo = ctx.createOscillator(); const lg = ctx.createGain();
-        o.type = 'sawtooth'; o2.type = 'square'; g.gain.value = 0.0001; lfo.frequency.value = 14; lg.gain.value = 0.25;
-        const mix = ctx.createGain(); mix.gain.value = 0.5; lfo.connect(lg); lg.connect(mix.gain);
-        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5000;
-        o.connect(mix); o2.connect(mix); mix.connect(lp); lp.connect(g); g.connect(ctx.destination); o.start(); o2.start(); lfo.start();
+        const n = Math.floor(ctx.sampleRate * 2), buf = ctx.createBuffer(1, n, ctx.sampleRate), dd = buf.getChannelData(0); let b0 = 0; for (let i = 0; i < n; i++) { b0 = 0.97 * b0 + 0.03 * (Math.random() * 2 - 1); dd[i] = b0 * 6; }
+        o = ctx.createBufferSource(); o.buffer = buf; o.loop = true; bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 2.2; bp.frequency.value = 300;
+        o2 = ctx.createOscillator(); o2.type = 'sine'; og = ctx.createGain(); og.gain.value = 0.0001; lfo = o2;
+        g = ctx.createGain(); g.gain.value = 0.0001; o.connect(bp); bp.connect(g); o2.connect(og); og.connect(g); g.connect(ctx.destination); o.start(); o2.start();
       }
-      o.frequency.setTargetAtTime(f, t, 0.03); o2.frequency.setTargetAtTime(f * 1.505, t, 0.03); lfo.frequency.setTargetAtTime(10 + 18 * k, t, 0.05);
-      g.gain.setTargetAtTime(vol * (0.6 + 0.4 * k), t, 0.03);
+      const fb = 250 * Math.pow(7, k);   // souffle filtre qui monte en douceur
+      bp.frequency.setTargetAtTime(fb, t, 0.05); o2.frequency.setTargetAtTime(180 * Math.pow(4, k), t, 0.05); og.gain.setTargetAtTime(0.06 * vol, t, 0.1);
+      g.gain.setTargetAtTime(vol * (0.45 + 0.55 * k), t, 0.06);
     } catch (e) { }
     return r;
   };
