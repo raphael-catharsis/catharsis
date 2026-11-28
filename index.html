@@ -1254,7 +1254,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v115';
+const VERSION = 'v116';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1444,7 +1444,7 @@ function playMyHit() {
   const now = performance.now(); if (now - (playMyHit.last || 0) > 1000) playMyHit.combo = 0; playMyHit.last = now; const cb = playMyHit.combo++; const rate = 1 + (store.get('rateMax', 3) - 1) * Math.min(1, cb / 100);
   try { if (myHitSrc) { myHitG.gain.setTargetAtTime(0, Snd.ctx.currentTime, 0.02); } } catch (e) { }
   const s = Snd.ctx.createBufferSource(); s.buffer = myHitBuf; s.playbackRate.value = rate; const g = Snd.ctx.createGain(); const t = Snd.ctx.currentTime;
-  g.gain.setValueAtTime(Snd.sfxVol * 1.2, t); g.gain.setValueAtTime(Snd.sfxVol * 1.2, t + 0.3); g.gain.linearRampToValueAtTime(0, t + 0.6); s.connect(g); g.connect(Snd.master); s.start(); s.stop(t + 0.65);   /* v114 : la queue du son se coupe vite (0,6 s) */ myHitSrc = s; myHitG = g;
+  g.gain.setValueAtTime(Snd.sfxVol * 1.2, t); g.gain.setValueAtTime(Snd.sfxVol * 1.2, t + 0.3); g.gain.linearRampToValueAtTime(0, t + 0.6); s.connect(g); g.connect(hitDG()); s.start(); s.stop(t + 0.65);   /* v114 : la queue du son se coupe vite (0,6 s) */ myHitSrc = s; myHitG = g;
 }
 { const oh2 = SFX.hit; SFX.hit = function (k, d, p) { if (store.get('hitOff', false)) return; if (!p) playMyHit(); oh2(k, d, p); }; }
 var RAWC = {}; function b64ab(ab) { const u = new Uint8Array(ab); let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s); }
@@ -3039,6 +3039,14 @@ function melodyNote() {
   } catch (e) { }
 }
 (function () { const sh = SFX.hit; SFX.hit = function (k, d, p) { try { if (!p && !store.get('hitOff', false)) melodyNote(); } catch (e) { } return sh.apply(this, arguments); }; })();
+
+// v116 : le son d'attaque baisse nettement quand on s'eloigne de l'ennemi touche (ancre = position du joueur au coup)
+let HDG = null; const HIT_ANCHOR = { x: 0 };
+function hitDG() { if (!HDG || HDG.context !== Snd.ctx) { HDG = Snd.ctx.createGain(); HDG.connect(Snd.master); } return HDG; }
+(function () {
+  const sh = SFX.hit; SFX.hit = function (k, d, p) { try { if (!p && typeof game !== 'undefined' && game.player) { HIT_ANCHOR.x = game.player.x; if (HDG) { HDG.gain.cancelScheduledValues(0); HDG.gain.value = 1; } } } catch (e) { } return sh.apply(this, arguments); };
+  const u = Game.prototype.update; Game.prototype.update = function (dt) { const r = u.apply(this, arguments); try { if (HDG && this.player && performance.now() - (playMyHit.last || 0) < 900) { const dx = Math.abs(this.player.x - HIT_ANCHOR.x), f = Math.max(0.03, Math.min(1, 1 - (dx - 50) / 220)); HDG.gain.setTargetAtTime(f * f, Snd.ctx.currentTime, 0.04); } } catch (e) { } return r; };
+})();
 
 
 </script></body></html>
