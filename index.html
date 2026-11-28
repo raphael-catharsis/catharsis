@@ -637,7 +637,7 @@ class Game {
     this.prints = this.prints || []; if (!p.moving || p.inAir()) return; p.stepD = (p.stepD || 0) + dt * C.PLAYER_SPEED_X;
     if (p.stepD < 6) return; p.stepD = 0; p.stepS = -(p.stepS || 1);
     let wet = false; for (let i = this.splats.length - 1; i >= 0 && i > this.splats.length - 260; i--) { const s = this.splats[i]; if (Math.abs(s.x - p.x) < s.r && Math.abs(s.y - p.y) < s.r * 0.5 + 6) { wet = true; break; } }
-    if (wet) { p.wet = 1; mixCC(p, 'r'); } if (!(p.wet > 0.05)) return; p.wet -= 0.028; { const pv = p.lpB && Math.hypot(p.lpB.x - p.x, p.lpB.y - p.y) < 30 ? p.lpB : null; p.lpB = { x: p.x, y: p.y, a: p.wet + 0.25, s: 0, col: p.ccs, prev: pv }; this.prints.push(p.lpB); bakePrint(p.lpB); } if (this.prints.length > 40) this.prints.shift();
+    if (wet) { p.wet = 1; mixCC(p, 'r'); } if (!(p.wet > 0.05)) return; p.wet -= 0.028; { const pv = p.lpB && Math.hypot(p.lpB.x - p.x, p.lpB.y - p.y) < 30 ? p.lpB : null; p.lpB = { x: p.x, y: p.y, a: p.wet + 0.25, s: 0, col: p.ccs, prev: pv ? { x: pv.x, y: pv.y } : null }; this.prints.push(p.lpB); bakePrint(p.lpB); } if (this.prints.length > 40) this.prints.shift();
   }
   addSplat(x, y, r) { r = Math.min(70, r * (0.45 + Math.pow(Math.random(), 1.6) * 1.5)); const sp = { x, y: clamp(y + (rnd() - 0.5) * 14, GROUND_TOP - 25, VIEW_H - 4), r, seed: ri(100000), p: bloodPal() }; this.splats.push(sp); bakeSplat(sp); while (this.splats.length > 600) this.splats.shift(); }
   updateDrops(dt) {
@@ -1122,7 +1122,6 @@ function drawWorld(c, g, camX, viewW) {
   if (gI()) { if (R.persp) { try { drawGroundPersp(c, camX, viewW); } catch (e) { drawGroundImg(c, camX, viewW); } } else drawGroundImg(c, camX, viewW); }
   if (!R.bgImg) drawBackWall(c, camX, viewW);
   drawBaked(c, camX, viewW);
-  if (typeof NET !== 'undefined' && NET.role === 'guest') { for (const sp of g.splats) if (sp.x > camX - 70 && sp.x < camX + viewW + 70) drawSplat(c, sp); }
   if (typeof drawGooGround === 'function') drawGooGround(c, g, camX, viewW);
   drawChunks(c, g);
   for (const cp of g.corpses) if (cp.x > camX - 80 && cp.x < camX + viewW + 80) drawFighter(c, cp, g.time);
@@ -1199,7 +1198,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v84';
+const VERSION = 'v85';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1792,7 +1791,7 @@ function gooUpdate(g, dt) {
   // les passants qui marchent dedans etalent aussi
   { const sm = (e, pl) => { if (e.dead() || !e.moving || e.z > 2 || (e.inAir && e.inAir())) return; e.gD = (e.gD || 0) + dt * 70; if (e.gD < 6) return; e.gD = 0; e.gS = -(e.gS || 1);
       for (const s of g.stains) { if (Math.abs(s.x - e.x) < s.r + 4 && Math.abs(s.y - e.y) < s.r * 0.5 + 6) { e.gc = s.type === 'y' ? 'y' : 'b'; mixCC(e, e.gc); e.gw = 1; s.r0 = s.r0 || s.r; s.r = Math.min(s.r0 * 1.7, s.r * 1.06); s.t -= 1.2; break; } }
-      if (e.gw > 0.05) { e.gw -= 0.032; g.prints = g.prints || []; const pv = e.lpG && Math.hypot(e.lpG.x - e.x, e.lpG.y - e.y) < 30 ? e.lpG : null; e.lpG = { x: e.x, y: e.y, a: e.gw + 0.25, s: 0, col: e.ccs, prev: pv }; g.prints.push(e.lpG); bakePrint(e.lpG); if (g.prints.length > 40) g.prints.shift(); } };
+      if (e.gw > 0.05) { e.gw -= 0.032; g.prints = g.prints || []; const pv = e.lpG && Math.hypot(e.lpG.x - e.x, e.lpG.y - e.y) < 30 ? e.lpG : null; e.lpG = { x: e.x, y: e.y, a: e.gw + 0.25, s: 0, col: e.ccs, prev: pv ? { x: pv.x, y: pv.y } : null }; g.prints.push(e.lpG); bakePrint(e.lpG); if (g.prints.length > 40) g.prints.shift(); } };
     for (const e of g.enemies) sm(e); }
   // empreintes etalees quand le perso marche dans le marron / le jaune
   if (p.moving && !p.inAir()) {
@@ -1800,7 +1799,7 @@ function gooUpdate(g, dt) {
       p.gD = 0; p.gS = -(p.gS || 1);
       for (const s of g.stains) { if (Math.abs(s.x - p.x) < s.r + 4 && Math.abs(s.y - p.y) < s.r * 0.5 + 6) { p.gc = s.type === 'y' ? 'y' : 'b'; mixCC(p, p.gc); p.gw = 1; s.r0 = s.r0 || s.r; s.r = Math.min(s.r0 * 1.7, s.r * 1.06); break; } }
       if (g.vpud) for (const vp of g.vpud) { if (Math.abs(vp.x - p.x) < vp.r * 1.5 + 4 && Math.abs(vp.y - p.y) < vp.r * 0.6 + 6) { p.gc = 'v'; mixCC(p, 'v'); p.gw = 1; break; } }
-      if (p.gw > 0.05) { p.gw -= 0.032; g.prints = g.prints || []; const pv = p.lpG && Math.hypot(p.lpG.x - p.x, p.lpG.y - p.y) < 30 ? p.lpG : null; p.lpG = { x: p.x, y: p.y, a: p.gw + 0.25, s: 0, col: p.ccs, prev: pv }; g.prints.push(p.lpG); bakePrint(p.lpG); if (g.prints.length > 40) g.prints.shift(); }
+      if (p.gw > 0.05) { p.gw -= 0.032; g.prints = g.prints || []; const pv = p.lpG && Math.hypot(p.lpG.x - p.x, p.lpG.y - p.y) < 30 ? p.lpG : null; p.lpG = { x: p.x, y: p.y, a: p.gw + 0.25, s: 0, col: p.ccs, prev: pv ? { x: pv.x, y: pv.y } : null }; g.prints.push(p.lpG); bakePrint(p.lpG); if (g.prints.length > 40) g.prints.shift(); }
     }
   }
 }
@@ -1953,9 +1952,13 @@ const NET = { role: null, on: false, peer: null, conn: null, nid: 0, rin: {}, po
 function netToURL(img, mx, type, q) { try { if (!img) return null; const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height; if (!w || !h) return null; const k = Math.min(1, mx / Math.max(w, h)), cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k)); cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); return cv.toDataURL(type, q); } catch (e) { return null; } }
 function netLoad(u, cb) { if (!u) { cb(null); return; } const im = new Image(); im.onload = () => cb(im); im.onerror = () => cb(null); im.src = u; }
 function netSkinSet(f, im) { try { Object.defineProperty(f, 'skinImg', { value: im, writable: true, enumerable: false, configurable: true }); } catch (e) { f.skinImg = im; } }
-function netSend(m) { try { const c = NET.conn; if (c && c.open) c.send(m); } catch (e) { } }
-function netSendSkin() { netSend({ t: 'skin', u: netToURL(R.playerImg, 160, 'image/png') }); }
-function netSendLook() { if (NET.role !== 'host') return; NET.lk = { b: R.bgImg, g: R.groundImg, e: R.enemyImg }; netSend({ t: 'look', gc: R.groundCover ? 1 : 0, b: netToURL(R.bgImg, 800, 'image/jpeg', 0.6), g: netToURL(R.groundImg, 400, 'image/jpeg', 0.6), e: netToURL(R.enemyImg, 160, 'image/png') }); }
+function netSend(m) { try { const c = NET.conn; if (c && c.open) c.send(typeof m === 'string' ? m : JSON.stringify(m)); } catch (e) { } }
+// v85 : messages en chaines JSON brutes (pas de binarypack), gros messages decoupes en morceaux de 12 Ko
+function netBig(o) { const s = JSON.stringify(o), id = ++NET.bid || (NET.bid = 1), n = Math.ceil(s.length / 12000); for (let i = 0; i < n; i++) netSend({ t: 'ch', id, i, n, d: s.substr(i * 12000, 12000) }); }
+NET.bid = 0; NET.chs = {}; NET.pq = []; NET.plog = []; NET.msig = null; NET.stk = ''; 
+function netChunk(m) { const a = NET.chs[m.id] || (NET.chs[m.id] = { n: m.n, p: [], c: 0 }); if (a.p[m.i] === undefined) { a.p[m.i] = m.d; a.c++; } if (a.c === a.n) { delete NET.chs[m.id]; try { netData(JSON.parse(a.p.join(''))); } catch (e) { } } }
+function netSendSkin() { netBig({ t: 'skin', u: netToURL(R.playerImg, 160, 'image/png') }); }
+function netSendLook() { if (NET.role !== 'host') return; NET.lk = { b: R.bgImg, g: R.groundImg, e: R.enemyImg }; netBig({ t: 'look', cfg: { gc: { y: GC.y, b: GC.b, v: GC.v }, bh: BLOOD_HEX, persp: R.persp, classic: R.classic }, gc: R.groundCover ? 1 : 0, b: netToURL(R.bgImg, 800, 'image/jpeg', 0.6), g: netToURL(R.groundImg, 400, 'image/jpeg', 0.6), e: netToURL(R.enemyImg, 160, 'image/png') }); }
 function netCode() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let s = ''; for (let i = 0; i < 4; i++) s += A[Math.floor(Math.random() * A.length)]; return s; }
 function netMsg(t) { const e = document.getElementById('netMsg'); if (e) e.textContent = t; const b = document.getElementById('netBtn'); if (b) b.textContent = NET.on ? (NET.role === 'host' ? 'ONLINE: J2 CONNECTE' : 'ONLINE: CONNECTE') : (NET.code && NET.role === 'host' ? 'ONLINE: CODE ' + NET.code : 'ONLINE'); }
 function netClose() { try { if (NET.conn) NET.conn.close(); } catch (e) { } try { if (NET.peer) NET.peer.destroy(); } catch (e) { } NET.conn = null; NET.peer = null; NET.on = false; NET.role = null; NET.code = ''; }
@@ -1985,16 +1988,22 @@ function netJoin(code) {
   p.on('error', e => { if (done) return; netMsg(e.type === 'peer-unavailable' ? 'Code introuvable. Vérifie les lettres, ton ami doit avoir créé la partie.' : 'Erreur réseau (' + e.type + ').'); });
   p.on('open', () => {
     netMsg('Serveur OK, recherche de la partie ' + code + '...');
-    const c = p.connect('catharsis-' + code, { reliable: true }); NET.conn = c;
+    const c = p.connect('catharsis-' + code, { reliable: true, serialization: 'raw' }); NET.conn = c;
     const to = setTimeout(() => { if (!done) netMsg('Pas de réponse. Le réseau mobile bloque peut-être la connexion directe, ou le code est faux.'); }, 25000);
-    c.on('open', () => { done = true; clearTimeout(to); NET.role = 'guest'; NET.on = true; NET.map.clear(); NET.off = undefined; title = false; game.player2 = null; netMsg('Connecté ! Tu joues avec ton ami.'); setTimeout(netSendSkin, 400); setTimeout(netHide, 900); });
+    c.on('open', () => { done = true; clearTimeout(to); NET.role = 'guest'; NET.on = true; NET.map.clear(); NET.off = undefined; NET.chs = {}; BAKE.c = {}; BAKE.w = {}; netSend({ t: 'hello' }); NET.hsig = netHitSig(); netSendHit(); title = false; game.player2 = null; netMsg('Connecté ! Tu joues avec ton ami.'); setTimeout(netSendSkin, 400); setTimeout(netHide, 900); });
     c.on('data', netData); c.on('close', netLost); c.on('error', netLost);
   });
 }
 function netData(m) {
-  if (!m) return;
+  if (typeof m === 'string') { try { m = JSON.parse(m); } catch (e) { return; } }
+  if (!m) return; if (m.t === 'ch') { netChunk(m); return; }
+  if (m.t === 'hello') { if (NET.role === 'host') { NET.lk = null; NET.msig = null; NET.hsig = null; netSendSkin(); netSendLook(); netSendPaintLog(); } return; }
+  if (m.t === 'pt') { if (NET.role === 'guest') netPaintApply(m.e); return; }
+  if (m.t === 'hs') { netHitApply(m); return; }
+  if (m.t === 'rst') { if (NET.role === 'guest') { BAKE.c = {}; BAKE.w = {}; } return; }
+  if (m.t === 'mus') { if (NET.role === 'guest') netMusicApply(m); return; }
   if (m.t === 'skin') { netLoad(m.u, im => { NET.skin = im; if (NET.role === 'host' && game.player2) netSkinSet(game.player2, im); }); return; }
-  if (m.t === 'look') { if (NET.role === 'guest') { R.groundCover = !!m.gc; netLoad(m.b, im => { R.bgImg = im; }); netLoad(m.g, im => { R.groundImg = im; }); netLoad(m.e, im => { R.enemyImg = im; }); } return; }
+  if (m.t === 'look') { if (NET.role === 'guest') { if (m.cfg) { try { Object.assign(GC, m.cfg.gc); setBloodColor(m.cfg.bh); R.persp = m.cfg.persp; R.classic = m.cfg.classic; } catch (e) { } } R.groundCover = !!m.gc; netLoad(m.b, im => { R.bgImg = im; }); netLoad(m.g, im => { R.groundImg = im; }); netLoad(m.e, im => { R.enemyImg = im; }); } return; }
   if (NET.role === 'host') { if (m.t === 'in') NET.rin = m; else if (m.t === 'poo') { if (NET.pooQ.length < 6) NET.pooQ.push(m.pw || 1); } }
   else if (m.t === 's') netGuestApply(game, m);
 }
@@ -2002,9 +2011,9 @@ function netData(m) {
 function nser(f) {
   if (!f.nid) f.nid = ++NET.nid; const L = {}, H = {};
   for (const k in f) { const v = f[k], t = typeof v; if (t === 'function' || v === undefined) continue; if (t === 'number') L[k] = Math.round(v * 10) / 10; else if (t === 'boolean' || v === null || (t === 'string' && v.length < 400)) L[k] = v; else if (k === 'say') L[k] = v; else if (t === 'object') { const tag = Object.prototype.toString.call(v); if (tag === '[object Array]') H[k] = v.length > 80 ? v.slice(-80) : v; else if (tag === '[object Object]') H[k] = v; } }
-  const ls = JSON.stringify(L); let out = null; if (NET.lc.get(f.nid) !== ls) { NET.lc.set(f.nid, ls); out = { n: f.nid, L }; }
-  let hj; try { hj = JSON.stringify(H, (k, v) => typeof v === 'number' ? Math.round(v * 10) / 10 : v); } catch (e) { hj = '{}'; }
-  if (NET.hc.get(f.nid) !== hj) { NET.hc.set(f.nid, hj); out = out || { n: f.nid }; out.H = hj; }
+  let out = null; { const prev = NET.lc.get(f.nid); if (!prev) { NET.lc.set(f.nid, L); out = { n: f.nid, L }; } else { let D = null; for (const k in L) if (prev[k] !== L[k]) { (D = D || {})[k] = L[k]; } if (D) { NET.lc.set(f.nid, L); out = { n: f.nid, L: D }; } } }
+  { let pm = NET.hc.get(f.nid); if (!pm) { pm = {}; NET.hc.set(f.nid, pm); } let D = null; for (const k in H) { if (k[0] === 'l' && k[1] === 'p') continue; let js; try { js = JSON.stringify(H[k], (kk, v) => typeof v === 'number' ? Math.round(v * 10) / 10 : v); } catch (e) { continue; } if (k === 'spots' && Array.isArray(H[k])) { const a = H[k], sg = a.length ? a[0].born + ':' + a[0].dx : '', old = pm['spots#']; if (old && a.length > old.n && old.sg === sg) { const add = JSON.stringify(a.slice(old.n), (kk, v) => typeof v === 'number' ? Math.round(v * 10) / 10 : v); pm['spots#'] = { n: a.length, sg }; pm[k] = js; (D = D || []).push('"spots+":' + add); continue; } pm['spots#'] = { n: a.length, sg }; }
+      if (pm[k] !== js) { pm[k] = js; (D = D || []).push('"' + k + '":' + js); } } if (D) { out = out || { n: f.nid }; out.H = '{' + D.join(',') + '}'; } }
   return out;
 }
 function netRunP2(g, dt, upP) {
@@ -2012,28 +2021,30 @@ function netRunP2(g, dt, upP) {
   if (p2.dead()) { p2.respT = (p2.respT || 5) - dt; if (p2.respT <= 0) { p2.hp = C.PLAYER_HP; p2.respT = 0; p2.hurtTimer = 1.5; p2.x = g.player.x - 40; p2.y = g.player.y; p2.z = 0; p2.vz = 0; } return; }
   const S = {}; for (const k of ['player', 'left', 'right', 'up', 'down', 'jump', 'attack', 'jumps', 'bonusUsed', 'jumpHeld', 'attackHeld', 'weapon', 'dura', 'shotT', 'flash']) S[k] = g[k];
   g.player = p2; g.left = !!r.l; g.right = !!r.r; g.up = !!r.u; g.down = !!r.d; g.jump = !!r.j; g.attack = !!r.a; g.jumps = p2.jumps || 0; g.bonusUsed = !!p2.bonusUsed; g.jumpHeld = !!p2.jumpHeld; g.attackHeld = !!p2.attackHeld; g.weapon = null; g.dura = 0; g.shotT = 1;
+  NET.hitCtx = 'peer';
   try {
     upP.call(g, dt);
     if (r.pee && NET.g2 > 0) { NET.g2 = Math.max(0, NET.g2 - dt * 0.1); for (let i = 0; i < 2; i++) gooShoot(g, 'y', true, 1); } else NET.g2 = Math.min(1, NET.g2 + dt * 0.05);
     NET.g3 = Math.min(1, NET.g3 + dt * 0.03); while (NET.pooQ.length) { const pw = NET.pooQ.shift(); if (NET.g3 >= 0.1) { NET.g3 -= 0.1; gooShoot(g, 'b', false, pw); } }
-  } finally { p2.jumps = g.jumps; p2.bonusUsed = g.bonusUsed; p2.jumpHeld = g.jumpHeld; p2.attackHeld = g.attackHeld; for (const k in S) g[k] = S[k]; }
+  } finally { NET.hitCtx = null; p2.jumps = g.jumps; p2.bonusUsed = g.bonusUsed; p2.jumpHeld = g.jumpHeld; p2.attackHeld = g.attackHeld; for (const k in S) g[k] = S[k]; }
   p2.x = clamp(p2.x, g.player.x - 360, g.player.x + 360);
 }
 function netHostTick(g, dt) {
   if (!NET.on || NET.role !== 'host' || !NET.conn || !NET.conn.open || !g.player2) return;
-  NET.acc += dt; if (NET.acc < 0.08) return; NET.acc = 0; const x = g.player.x;
+  NET.acc += dt; if (NET.acc < 0.05) return; NET.acc = 0; const x = g.player.x;
   NET.lkt = (NET.lkt || 0) + 1; if (NET.lkt % 12 === 0 && NET.lk && (NET.lk.b !== R.bgImg || NET.lk.g !== R.groundImg || NET.lk.e !== R.enemyImg)) netSendLook(); else if (!NET.lk) netSendLook();
   try { const dc = NET.conn.dataChannel; if (dc && dc.bufferedAmount > 200000) return; } catch (e) { }
   const en = g.enemies.filter(e => Math.abs(e.x - x) < 700), co = g.corpses.filter(c => Math.abs(c.x - x) < 700).slice(-25), ents = [], push = f => { const o = nser(f); if (o) ents.push(o); };
   push(g.player); push(g.player2); en.forEach(push); co.forEach(push);
   const rd = v => typeof v === 'number' ? Math.round(v * 10) / 10 : v;
-  const m = { t: 's', e: ents, p1: g.player.nid, p2: g.player2.nid, en: en.map(f => f.nid), co: co.map(f => f.nid), sc: g.score, k: g.kills, gg: [NET.g2, NET.g3], clk: performance.now() / 1000, sx: NET.sfxq.splice(0, 12) };
-  const sp = JSON.stringify((g.splats || []).slice(-150), (k, v) => rd(v)); if (sp !== NET.lsp) { NET.lsp = sp; m.sp = sp; }
-  const st = JSON.stringify((g.stains || []).slice(-100), (k, v) => rd(v)); if (st !== NET.lst) { NET.lst = st; m.st = st; }
+  const m = { t: 's', e: ents, p1: g.player.nid, p2: g.player2.nid, en: en.map(f => f.nid), co: co.map(f => f.nid), sc: g.score, k: g.kills, wv: g.wave, tk: g.tokens, gg: [NET.g2, NET.g3], clk: performance.now() / 1000, sx: NET.sfxq.splice(0, 12) };
+  { const sl = g.stains || [], sg = sl.length + ':' + (sl.length ? (sl[sl.length - 1].x | 0) + ',' + (sl[sl.length - 1].t | 0) : ''); if (sg !== NET.lst) { NET.lst = sg; m.st = JSON.stringify(sl.slice(-100), (k, v) => rd(v)); } }
+  if (NET.pq.length) { m.pe = NET.pq.splice(0, 80); }
   m.go = (g.goo || []).map(o => ({ x: rd(o.x), y: rd(o.y), z: rd(o.z), type: o.type, jet: o.jet, sz: o.sz }));
   m.vo = (g.vom || []).map(o => ({ x: rd(o.x), y: rd(o.y), z: rd(o.z), vx: 0, vz: 0, c: o.c }));
   m.vp = JSON.stringify((g.vpud || []).map(o => ({ x: rd(o.x), y: rd(o.y), r: rd(o.r), t: o.t })));
-  try { NET.conn.send(m); } catch (e) { }
+  try { NET.conn.send(JSON.stringify(m)); } catch (e) { }
+  netMusicTick(g); netHitTick();
 }
 // ---- invite : applique l'etat recu, envoie les touches ----
 function netGuestApply(g, m) {
@@ -2041,24 +2052,52 @@ function netGuestApply(g, m) {
   for (const o of m.e) {
     let f = NET.map.get(o.n); const isNew = !f; if (isNew) { f = new Fighter(0, 0, 1, false); f.nid = o.n; NET.map.set(o.n, f); }
     if (o.L) { if (isNew) Object.assign(f, o.L); else { const { x, y, z, ...rest } = o.L; Object.assign(f, rest); f.tx = x; f.ty = y; f.tz = z; } }
-    if (o.H) { const H = JSON.parse(o.H); if (H.spots) for (const s of H.spots) { if (s.t !== undefined) s.t += off; if (s.born !== undefined) s.born += off; } Object.assign(f, H); }
+    if (o.H) { const H = JSON.parse(o.H); const fx = a => { for (const s of a) { if (s.t !== undefined) s.t += off; if (s.born !== undefined) s.born += off; } }; if (H.spots) fx(H.spots); if (H['spots+']) { fx(H['spots+']); H.spots = (f.spots || []).concat(H['spots+']); delete H['spots+']; } Object.assign(f, H); }
   }
   const me = NET.map.get(m.p2), host = NET.map.get(m.p1); if (me) g.player = me; if (host) { g.player2 = host; if (NET.skin) netSkinSet(host, NET.skin); }
   if (!g.bottles) g.bottles = []; if (!g.foods) g.foods = [];
   g.enemies = m.en.map(n => NET.map.get(n)).filter(Boolean); g.corpses = m.co.map(n => NET.map.get(n)).filter(Boolean);
-  g.score = m.sc; g.kills = m.k; GOO.gauge = m.gg[0]; GOO.poo = m.gg[1];
-  if (m.sp) g.splats = JSON.parse(m.sp); if (m.st) { g.stains = JSON.parse(m.st); for (const s of g.stains) if (s.t !== undefined) s.t += off; }
+  g.score = m.sc; g.kills = m.k; g.wave = m.wv; g.tokens = m.tk; GOO.gauge = m.gg[0]; GOO.poo = m.gg[1];
+  if (m.pe) netPaintApply(m.pe); if (m.st) { g.stains = JSON.parse(m.st); for (const s of g.stains) if (s.t !== undefined) s.t += off; }
   g.goo = m.go; g.vom = m.vo; g.vpud = JSON.parse(m.vp).map(p => (p.t += off, p));
   if (NET.map.size > 300) { const keep = new Set([m.p1, m.p2, ...m.en, ...m.co]); for (const k of NET.map.keys()) if (!keep.has(k)) NET.map.delete(k); }
-  for (const [k, a] of (m.sx || [])) { try { if (k === '@goo') gooSnd(a[0]); else if (SFX[k]) SFX[k](...a); } catch (e) { } }
+  for (const [k, a, o] of (m.sx || [])) { try { NET.hitCtx = o === 'p1' ? 'peer' : null; if (k === '@goo') gooSnd(a[0]); else if (SFX[k]) SFX[k](...a); } catch (e) { } finally { NET.hitCtx = null; } }
 }
 function netGuestFrame(g, dt) {
   g.time = (g.time || 0) + dt; g.updateChunks(dt); const k = Math.min(1, dt * 14);
   for (const f of NET.map.values()) if (f.tx !== undefined) { if (Math.abs(f.tx - f.x) > 250) { f.x = f.tx; f.y = f.ty; f.z = f.tz; } else { f.x += (f.tx - f.x) * k; f.y += (f.ty - f.y) * k; f.z += (f.tz - f.z) * k; } }
   if (g.hurtFlash > 0) g.hurtFlash = Math.max(0, g.hurtFlash - dt * 2);
-  NET.sacc += dt; if (NET.sacc >= 0.05 && NET.conn && NET.conn.open) { NET.sacc = 0; try { NET.conn.send({ t: 'in', l: g.left, r: g.right, u: g.up, d: g.down, j: g.jump, a: g.attack, pee: !!GOO.held }); while (NET.out.length) NET.conn.send(NET.out.shift()); } catch (e) { } }
+  netHitTick(); NET.sacc += dt; if (NET.sacc >= 0.05 && NET.conn && NET.conn.open) { NET.sacc = 0; try { NET.conn.send(JSON.stringify({ t: 'in', l: g.left, r: g.right, u: g.up, d: g.down, j: g.jump, a: g.attack, pee: !!GOO.held })); while (NET.out.length) NET.conn.send(JSON.stringify(NET.out.shift())); } catch (e) { } }
   const pb = document.getElementById('peeBar'); if (pb) pb.style.width = Math.round(GOO.gauge * 100) + '%'; const qb = document.getElementById('pooBar'); if (qb) qb.style.width = Math.round(GOO.poo * 100) + '%';
 }
+// ---- v85 : peinture par evenements, musique ----
+NET.pals = new Map(); NET.gp = {};
+function netPal(p) { const k = JSON.stringify(p); let id = NET.pals.get(k); if (id === undefined) { id = NET.pals.size; NET.pals.set(k, id); if (NET.on && NET.role === 'host') NET.pq.push(['d', id, p]); } return id; }
+function netPaintApply(ev) { for (const e of ev) { try { if (e[0] === 'd') NET.gp[e[1]] = e[2]; else if (e[0] === 's') bakeSplat({ x: e[1], y: e[2], r: e[3], seed: e[4], p: NET.gp[e[5]] }); else if (e[0] === 'w') { const o = e[1]; o.p = NET.gp[o.p]; bakeWall(o); } else if (e[0] === 'p') bakePrint({ x: e[1], y: e[2], a: e[3], col: e[4], prev: e[5] === undefined ? null : { x: e[5], y: e[6] } }); } catch (x) { } } }
+function netPaintLogPush(e) { if (NET.role === 'guest') return; NET.plog.push(e); if (NET.plog.length > 1600) NET.plog.splice(0, 200); if (NET.on && NET.role === 'host' && NET.pq.length < 600) NET.pq.push(e); }
+function netSendPaintLog() { const dd = []; for (const [k, id] of NET.pals) dd.push(['d', id, JSON.parse(k)]); netSend({ t: 'pt', e: dd }); for (let i = 0; i < NET.plog.length; i += 60) netSend({ t: 'pt', e: NET.plog.slice(i, i + 60) }); }
+function netMusicSig() { if (musicFrame) { const m = /embed\/([A-Za-z0-9_-]{11})/.exec(musicFrame.src || ''); return m ? 'y:' + m[1] : ''; } return musicEl.src ? 'f:' + musicEl.src : ''; }
+function netMusicTick(g) {
+  NET.mt = (NET.mt || 0) + 1; if (NET.mt % 20) return; const sig = netMusicSig(); if (sig === NET.msig) return; NET.msig = sig;
+  if (!sig) { netSend({ t: 'mus', k: 'off' }); return; }
+  if (sig[0] === 'y') { netSend({ t: 'mus', k: 'yt', id: sig.slice(2), v: Snd.musicVol }); return; }
+  fetch(musicEl.src).then(r => r.blob()).then(b => { if (b.size > 6e6) { toast('Musique trop grande pour être envoyée (6 Mo max)'); return; } const fr = new FileReader(); fr.onload = () => { if (NET.msig === sig) netBig({ t: 'mus', k: 'f', v: Snd.musicVol, d: fr.result }); }; fr.readAsDataURL(b); }).catch(() => { });
+}
+function netMusicApply(m) {
+  try {
+    stopMusic(); if (m.k === 'off') return; if (m.v !== undefined) { Snd.musicVol = m.v; }
+    if (m.k === 'f') { fetch(m.d).then(r => r.blob()).then(b => { musicEl.src = URL.createObjectURL(b); musicEl.volume = Snd.musicVol; musicEl.play().catch(() => { }); }); }
+    else if (m.k === 'yt') { musicFrame = document.createElement('iframe'); musicFrame.className = 'hid'; musicFrame.allow = 'autoplay'; musicFrame.src = 'https://www.youtube.com/embed/' + m.id + '?autoplay=1&loop=1&playlist=' + m.id; document.body.appendChild(musicFrame); }
+  } catch (e) { }
+}
+// ---- v85 : son d'attaque de chaque joueur entendu par l'autre ----
+function netHitSig() { return (store.get('hitOff', false) ? 'x' : store.get('hitSel', 0)) + ''; }
+function netSendHit() { const off = !!store.get('hitOff', false), sel = store.get('hitSel', 0), m = { t: 'hs', off, sel }; if (!off && sel >= 11) { const it = sbUserList()[sel - 11]; if (it && it.b64.length < 2100000) { m.b64 = it.b64; netBig(m); return; } m.sel = 0; } netSend(m); }
+function netHitTick() { NET.ht = (NET.ht || 0) + 1; if (NET.ht % 30) return; const sg = netHitSig(); if (sg !== NET.hsig) { NET.hsig = sg; netSendHit(); } }
+async function netHitApply(m) { NET.peerOff = !!m.off; NET.peerBuf = null; if (m.off) return; try { sndInit(); if (m.b64) { const bin = atob(m.b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); NET.peerBuf = await Snd.ctx.decodeAudioData(u.buffer); } else if (m.sel < 11) NET.peerBuf = await sbBuffer(m.sel); } catch (e) { } }
+{ const pmh = playMyHit, sg = store.get.bind(store);
+  playMyHit = function () { if (NET.hitCtx === 'peer') { if (!NET.peerBuf || NET.peerOff) return; const ob = myHitBuf; myHitBuf = NET.peerBuf; try { pmh(); } finally { myHitBuf = ob; } } else pmh(); }; playMyHit.last = 0; playMyHit.combo = 0;
+  store.get = function (k, d) { if (NET.hitCtx === 'peer' && k === 'hitOff') return !!NET.peerOff; return sg(k, d); }; }
 // ---- branchements ----
 (function () {
   const upP = Game.prototype.updatePlayer, upE = Game.prototype.updateEnemy, upd = Game.prototype.update;
@@ -2069,9 +2108,14 @@ function netGuestFrame(g, dt) {
     return upE.call(this, e, dt);
   };
   Game.prototype.update = function (dt) { if (NET.on && NET.role === 'guest') { netGuestFrame(this, dt); return; } upd.call(this, dt); netHostTick(this, dt); };
-  for (const k of Object.keys(SFX)) if (typeof SFX[k] === 'function') { const o = SFX[k]; SFX[k] = function (...a) { if (NET.on && NET.role === 'host' && NET.sfxq.length < 14) NET.sfxq.push([k, a.map(v => typeof v === 'number' || typeof v === 'boolean' ? v : null)]); return o.apply(this, a); }; }
+  for (const k of Object.keys(SFX)) if (typeof SFX[k] === 'function') { const o = SFX[k]; SFX[k] = function (...a) { if (NET.on && NET.role === 'host' && NET.sfxq.length < 14) NET.sfxq.push([k, a.map(v => typeof v === 'number' || typeof v === 'boolean' ? v : null), NET.hitCtx === 'peer' ? 'p2' : 'p1']); return o.apply(this, a); }; }
   const gs = gooSnd; gooSnd = function (kind) { if (NET.on && NET.role === 'host' && NET.sfxq.length < 14) NET.sfxq.push(['@goo', [kind]]); return gs(kind); };
   const sh = gooShoot; gooShoot = function (g, type, jet, pw) { if (NET.on && NET.role === 'guest') { if (!jet) NET.out.push({ t: 'poo', pw }); return; } return sh(g, type, jet, pw); };
+  { const bs = bakeSplat, bw = bakeWall, bp = bakePrint, rs = Game.prototype.reset;
+    bakeSplat = function (s) { bs(s); netPaintLogPush(['s', Math.round(s.x * 10) / 10, Math.round(s.y * 10) / 10, Math.round(s.r * 10) / 10, s.seed, netPal(s.p)]); };
+    bakeWall = function (s) { bw(s); const r = v => Math.round(v * 10) / 10; netPaintLogPush(['w', { x: r(s.x), y: r(s.y), r: r(s.r), dr: s.dr, seed: s.seed, p: netPal(s.p || DEFP) }]); };
+    bakePrint = function (f) { bp(f); const r = v => Math.round(v * 10) / 10; netPaintLogPush(f.prev ? ['p', r(f.x), r(f.y), r(f.a), f.col, r(f.prev.x), r(f.prev.y)] : ['p', r(f.x), r(f.y), r(f.a), f.col]); };
+    Game.prototype.reset = function () { const o = rs.apply(this, arguments); if (NET.role !== 'guest') { NET.plog = []; NET.pq = []; if (NET.on && NET.role === 'host') netSend({ t: 'rst' }); } return o; }; }
   const dw2 = drawWorld; drawWorld = function (c, g, camX, viewW) { if (NET.on && NET.role === 'guest') { if (!g.bottles) g.bottles = []; if (!g.foods) g.foods = []; try { dw2(c, g, camX, viewW); } catch (e) { NET.err = (NET.err || 0) + 1; if (NET.err < 4) toast('Erreur affichage: ' + e.message); } } else dw2(c, g, camX, viewW); if (NET.on && g.player2) { const f = g.player2; if (!f.exploded) drawFighter(c, f, g.time); c.save(); const col = NET.role === 'host' ? '#4FE0FF' : '#FFD84F'; c.strokeStyle = col; c.lineWidth = 2.5; c.beginPath(); c.ellipse(f.x, f.y, 26, 8, 0, 0, 6.2832); c.stroke(); c.font = 'bold 14px sans-serif'; c.textAlign = 'center'; c.fillStyle = col; c.fillText(NET.role === 'host' ? 'J2' : 'J1', f.x, f.y - f.z - 96); c.restore(); } };
   const dfx = drawFighter; drawFighter = function (c, f, t) { if (f.skinImg && !f.isEnemy) { const o = R.playerImg; R.playerImg = f.skinImg; try { return dfx(c, f, t); } finally { R.playerImg = o; } } return dfx(c, f, t); };
 })();
