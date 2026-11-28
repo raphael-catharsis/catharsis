@@ -572,7 +572,7 @@ class Game {
   bleed(f, dir, amount) {
     if (f.isEnemy && !f.dead()) { f.hitN = (f.hitN || 0) + 1; if (f.hitN <= 2) { this.bruise(f); if (f.isEnemy) { f.wound = (f.wound || 0) + 1; } return 0; } }
     this.bloodLevel = Math.min(BLOOD_MAX, this.bloodLevel + BLOOD_PER_HIT * amount);
-    for (let i = 0, nd = Math.ceil(45 * amount * PERF.q); i < nd && this.drops.length < 900 * PERF.q + 100; i++) this.drops.push({ x: f.x, y: f.y, z: f.z + 30 + ri(30), vx: dir * (40 + ri(160)) + (rnd() - 0.5) * 80, vy: (rnd() - 0.5) * 60, vz: 80 + ri(220), r: 2 + rnd() * 3, color: 0 });
+    for (let i = 0, nd = Math.ceil(45 * amount * PERF.q); i < nd && this.drops.length < 900 * PERF.q + 100; i++) this.drops.push({ x: f.x, y: f.y, z: f.z + 30 + ri(30), vx: dir * (40 + ri(160)) + (rnd() - 0.5) * 80, vy: (rnd() - 0.5) * 60, vz: 80 + ri(220), r: 2 + rnd() * 3, color: 0, src: f });
     if (f.isEnemy) { f.jets = f.jets || []; f.jets.push({ life: 1.4 + rnd() * 1.2, z: 22 + ri(50), dir: rnd() < 0.7 ? dir : -dir, ph: rnd() * 6, pw: 0.8 + rnd() * 0.8 }); if (f.jets.length > 6) f.jets.shift(); }
     this.addSplat(f.x + dir * 8, f.y, 10 + ri(10) * amount);
     for (let i = 0; i < 7; i++) this.addSplat(f.x + dir * (15 + ri(90)), f.y + ri(26) - 13, 4 + ri(9));
@@ -638,11 +638,13 @@ class Game {
     let wet = false; for (let i = this.splats.length - 1; i >= 0 && i > this.splats.length - 260; i--) { const s = this.splats[i]; if (Math.abs(s.x - p.x) < s.r && Math.abs(s.y - p.y) < s.r * 0.5 + 6) { wet = true; break; } }
     if (wet) p.wet = 1; if (!(p.wet > 0.05)) return; p.wet -= 0.028; { const pv = p.lpB && Math.hypot(p.lpB.x - p.x, p.lpB.y - p.y) < 30 ? p.lpB : null; p.lpB = { x: p.x, y: p.y, a: p.wet + 0.25, s: 0, prev: pv }; this.prints.push(p.lpB); } if (this.prints.length > 1500) this.prints.shift();
   }
-  addSplat(x, y, r) { this.splats.push({ x, y: clamp(y + (rnd() - 0.5) * 8, GROUND_TOP - 25, VIEW_H), r, seed: ri(1000) }); while (this.splats.length > Math.max(250, 600 * PERF.q)) this.splats.shift(); }
+  addSplat(x, y, r) { r = Math.min(70, r * (0.45 + Math.pow(Math.random(), 1.6) * 1.5)); this.splats.push({ x, y: clamp(y + (rnd() - 0.5) * 8, GROUND_TOP - 25, VIEW_H), r, seed: ri(1000) }); while (this.splats.length > Math.max(250, 600 * PERF.q)) this.splats.shift(); }
   updateDrops(dt) {
     for (let i = this.booms.length - 1; i >= 0; i--) { const b = this.booms[i]; b.t += dt; if (b.t > 0.7) this.booms.splice(i, 1); }
     for (let i = this.drops.length - 1; i >= 0; i--) {
       const d = this.drops[i]; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; d.vz -= 700 * dt;
+      { const p = this.player; if (d.color === 0 && d.src !== p && !d.hitP && !p.dead() && Math.abs(d.x - p.x) < 16 && Math.abs(d.y - p.y) < 10 && d.z - (p.z || 0) > 4 && d.z - (p.z || 0) < 80 && Math.random() < 0.18) {   /* eclaboussure qui colle sur le perso */
+        d.hitP = 1; p.spots = p.spots || []; p.spots.push({ dx: Math.max(-14, Math.min(14, d.x - p.x)) * (p.facing || 1), dz: Math.max(6, Math.min(78, d.z - (p.z || 0))), type: 'p', t: 0, born: performance.now() / 1000, r: 1.5 + Math.pow(Math.random(), 1.5) * 4.5 }); if (p.spots.length > 90) p.spots.shift(); } }
       if (d.z <= 0) { if (d.color === 0) this.addSplat(d.x, d.y, d.r * 1.6); this.drops.splice(i, 1); }
     }
   }
@@ -1168,7 +1170,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v77';
+const VERSION = 'v78';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1753,7 +1755,7 @@ function gooUpdate(g, dt) {
     const o = g.goo[i]; o.vz -= 520 * dt; o.x += o.vx * dt; o.y = clamp(o.y + o.vy * dt, GROUND_TOP - 25, GROUND_BOTTOM + 10); o.z += o.vz * dt;
     let hit = null; for (const e of g.enemies) { if (e.dead()) continue; if (Math.abs(e.x - o.x) < 20 && Math.abs(e.y - o.y) < 18 && o.z > 0 && o.z < 85) { hit = e; break; } }
     if (hit) { hit.spots = hit.spots || []; { const cdx = Math.max(-18, Math.min(18, o.x - hit.x)), cdz = Math.max(8, Math.min(75, o.z)); if (o.jet) hit.spots.push({ dx: cdx, dz: cdz, type: o.type, t: now, born: now, r: 5 + Math.random() * 3 }); else { hit.spots.push({ dx: cdx, dz: cdz, type: o.type, t: now, born: now, r: 11 + 8 * o.sz }); for (let k = 0; k < 5; k++) hit.spots.push({ dx: Math.max(-22, Math.min(22, cdx + (Math.random() - 0.5) * 36)), dz: Math.max(6, Math.min(78, cdz + (Math.random() - 0.5) * 60)), type: o.type, t: now, born: now + 0.03 * k, r: 7 + 7 * o.sz * Math.random() }); } } if (hit.spots.length > 400) hit.spots.shift(); if (!o.jet) gooSnd('splash'); else if (Math.random() < 0.1) gooSnd('water'); if (!o.jet || Math.random() < 0.1) { g.say(hit, 'hit', 0.5); } gooReact(g, hit, o); if (!o.jet) { g.stains.push({ x: o.x, y: o.y, r: 6 + 6 * o.sz, type: o.type, t: now }); } g.goo.splice(i, 1); continue; }
-    if (o.z <= 0) { g.stains.push({ x: o.x, y: o.y, r: o.jet ? 5 + Math.random() * 3 : 6 + 7 * o.sz, type: o.type, t: now }); if (!o.jet) gooSnd(Math.random() < 0.5 ? 'plop' : 'splash'); g.goo.splice(i, 1); }
+    if (o.z <= 0) { g.stains.push({ x: o.x, y: o.y, r: o.jet ? 5 + Math.random() * 3 : (6 + 7 * o.sz) * (0.55 + Math.pow(Math.random(), 1.4) * 1.3), type: o.type, t: now }); if (!o.jet) gooSnd(Math.random() < 0.5 ? 'plop' : 'splash'); g.goo.splice(i, 1); }
   }
   for (const e of g.enemies) if (e.spots) e.spots = e.spots.filter(s => s.type !== 'y' || now - s.t < 40);
   while (g.stains.length > 500) g.stains.shift();
@@ -1804,7 +1806,7 @@ function drawGooGround(c, g, camX, viewW) {
 
 function drawSpotsSprite(c, f) {
   const now = performance.now() / 1000; c.globalCompositeOperation = 'source-atop';
-  for (const s of f.spots) { if (s.type === 'r') { const a = Math.max(0, 1 - (now - s.t) / 20), kk = Math.min(1, (now - s.born) / 0.15), x = s.dx * f.facing, y = -s.dz; c.globalAlpha = a; c.fillStyle = '#C0101A'; ell(c, x - 2.4 * kk, y - 2.4 * kk, x + 2.4 * kk, y + 2.4 * kk); const dl = Math.min(18, Math.max(0, (now - s.born) * 9)); c.fillRect(x - 0.9, y, 1.8, dl); ell(c, x - 1.6, y + dl - 1.5, x + 1.6, y + dl + 1.5); continue; } c.globalAlpha = s.type === 'y' ? 0.9 * Math.max(0.05, Math.min(1, 1 - (now - s.t) / 40)) : 0.95; c.fillStyle = s.type === 'y' ? GC.y : GC.b;
+  for (const s of f.spots) { if (s.type === 'p') { const kk = Math.min(1, (performance.now() / 1000 - s.born) / 0.12), rr = s.r * kk, x = s.dx * f.facing, y = -s.dz; c.globalAlpha = 0.93; c.fillStyle = BLOOD_HEX; ell(c, x - rr, y - rr * 0.85, x + rr, y + rr * 0.85); c.globalAlpha = 0.35; c.fillStyle = '#000'; ell(c, x - rr * 0.4, y - rr * 0.3, x + rr * 0.5, y + rr * 0.55); continue; } if (s.type === 'r') { const a = Math.max(0, 1 - (now - s.t) / 20), kk = Math.min(1, (now - s.born) / 0.15), x = s.dx * f.facing, y = -s.dz; c.globalAlpha = a; c.fillStyle = '#C0101A'; ell(c, x - 2.4 * kk, y - 2.4 * kk, x + 2.4 * kk, y + 2.4 * kk); const dl = Math.min(18, Math.max(0, (now - s.born) * 9)); c.fillRect(x - 0.9, y, 1.8, dl); ell(c, x - 1.6, y + dl - 1.5, x + 1.6, y + dl + 1.5); continue; } c.globalAlpha = s.type === 'y' ? 0.9 * Math.max(0.05, Math.min(1, 1 - (now - s.t) / 40)) : 0.95; c.fillStyle = s.type === 'y' ? GC.y : GC.b;
     const kk = s.born ? Math.max(0.1, Math.min(1, (now - s.born) / 0.45)) : 1, rr = s.r * (1 - (1 - kk) * (1 - kk)), x = s.dx * f.facing, y = -s.dz; ell(c, x - rr, y - rr * 0.8, x + rr, y + rr * 0.8); }
   c.globalAlpha = 1;
 }
