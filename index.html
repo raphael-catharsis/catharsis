@@ -301,7 +301,7 @@ const SFX = {
   jump() { play(pick(Snd.B.fart || []), 0.95); },
   swing() { play(Snd.B.swing && Snd.B.swing[0], 0.4 * store.get('swingVol', 0.35)); },
   hit(killed, depth, onPlayer) {
-    const B = Snd.B; if (!Snd.ready) return; const R = onPlayer ? 1 : (window.HITRATE || 1);
+    const B = Snd.B; if (!Snd.ready) return; const R = onPlayer ? 1 : (window.HITRATE || 1); if (!onPlayer && !killed && store.get('myhit', true) && !store.get('hitOff', false)) return;   // v101 : un seul son par impact (celui du menu SON), les couches gore restent pour la mort
     if (onPlayer) play(pick(B.hurt), 1, R); else { play(pick(B.dolphin), 0.9, R); play(pick(B.flesh), 0.55, R); }
     later(35, () => play(pick(B.splash), 0.55, R));
     if (depth >= 3 || killed) later(20, () => play(pick(B.bone), 0.85, R));
@@ -1223,7 +1223,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v100';
+const VERSION = 'v101';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -2198,7 +2198,7 @@ function strikeHeavy(g, ch) {
     if (rel > -10 && rel < reach && Math.abs(e.y - p.y) < 30 && Math.abs(e.z - p.z) < 55) {
       const was = !e.dead(); e.hp -= (g.weapon ? g.weapon.dmg : C.ATTACK_DAMAGE) * mul; e.hurtTimer = 0.3; hits++;
       g.provoke(e, p.facing, 1.4 + 1.6 * ch); e.stagT = 0.9; e.cooldown = Math.max(e.cooldown, 1.0); e.attackTimer = 0; e.attackHitDone = true;
-      g.score += 10; const dp = g.bleed(e, p.facing, 2); SFX.hit(e.dead(), dp, false); if (typeof gooSnd === 'function') gooSnd('hit');
+      g.score += 10; const dp = g.bleed(e, p.facing, 2); SFX.hit(e.dead(), dp, false); if (typeof gooSnd === 'function' && (store.get('hitOff', false) || !store.get('myhit', true))) gooSnd('hit');
       if (was && e.dead()) g.registerKill();
       if (g.weapon && --g.dura <= 0) g.breakWeapon();
       if (e.comboTimer > 0) e.comboCount += 2; else { e.comboCount = 2; e.comboNeed = 7 + ri(6); } e.comboTimer = 0.95;
@@ -2464,7 +2464,6 @@ const frenMode = () => store.get('frenMode', 1);   // 0 aucun, 1 doux, 2 fort
   playMyHit = function () {
     FREN.v = Math.min(1, FREN.v + 0.075);
     const r = pmh.apply(this, arguments);
-    try { if (myHitSrc && Snd.ctx) { const pr = myHitSrc.playbackRate, t = Snd.ctx.currentTime, v = pr.value; pr.cancelScheduledValues(t); pr.setValueAtTime(v, t); pr.linearRampToValueAtTime(1, t + pv / 0.35 + 0.1); } } catch (x) { }
     return r;
   };
   const sh = SFX.hit; SFX.hit = function (k, d, p) { try { if (!p && !store.get('hitOff', false)) impactTick(); else window.HITRATE = 1; } catch (e) { } return sh.apply(this, arguments); };
@@ -2648,7 +2647,7 @@ function spUi() {
   spBar.style.width = v; spBar2.style.width = v; spBtnEl.style.background = RB.on ? 'rgba(190,20,255,.95)' : 'rgba(120,30,160,.9)'; spBtnEl.style.boxShadow = RB.on ? '0 0 14px #c0f' : '';
 }
 window.__spDown = () => { spLaunch.t = performance.now(); };
-window.__spUp = () => { const held = performance.now() - (spLaunch.t || 0); if (held > 450) spCycle(); else spLaunch(); };
+window.__spUp = () => { spLaunch(); };
 (function () {
   const b = document.createElement('button'); b.id = 'spBtn'; spBtnEl = b;
   b.innerHTML = '<div style="font-size:13px">SPÉCIAL</div><div id="spLbl" style="font-size:10px;opacity:.9">MERDE</div><div style="height:6px;background:#222;margin:2px 6px 0"><div id="spBar" style="height:6px;width:0;background:#e0a0ff"></div></div>';
