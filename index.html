@@ -564,6 +564,7 @@ class Game {
     if (f.isEnemy && !f.dead()) { f.hitN = (f.hitN || 0) + 1; if (f.hitN <= 2) { this.bruise(f); return 0; } }
     this.bloodLevel = Math.min(BLOOD_MAX, this.bloodLevel + BLOOD_PER_HIT * amount);
     for (let i = 0, nd = Math.ceil(45 * amount * PERF.q); i < nd && this.drops.length < 900 * PERF.q + 100; i++) this.drops.push({ x: f.x, y: f.y, z: f.z + 30 + ri(30), vx: dir * (40 + ri(160)) + (rnd() - 0.5) * 80, vy: (rnd() - 0.5) * 60, vz: 80 + ri(220), r: 2 + rnd() * 3, color: 0 });
+    if (f.isEnemy) { f.jets = f.jets || []; f.jets.push({ life: 1.4 + rnd() * 1.2, z: 22 + ri(50), dir: rnd() < 0.7 ? dir : -dir, ph: rnd() * 6, pw: 0.8 + rnd() * 0.8 }); if (f.jets.length > 6) f.jets.shift(); }
     this.addSplat(f.x + dir * 8, f.y, 10 + ri(10) * amount);
     for (let i = 0; i < 7; i++) this.addSplat(f.x + dir * (15 + ri(90)), f.y + ri(26) - 13, 4 + ri(9));
     const zone = rnd(); let lo, hi, zi;
@@ -963,7 +964,7 @@ function drawGroundImg(c, camX, viewW) {
 }
 function drawBackgroundImg(c, camX, viewW) {
   const bh = GROUND_TOP - 30 + TOPX + 4, img = bI(), k = bh / img.height, tw = img.width * k, off = camX * 0.5, start = camX - (off % tw) - tw;   // le fond remplit tout le haut de l'ecran jusqu'a l'horizon
-  c.drawImage(img, camX - 2, -TOPX, viewW + 4, bh);
+  { const dw = viewW + 4, s = Math.max(dw / img.width, bh / img.height), cw = dw / s, ch = bh / s; c.drawImage(img, (img.width - cw) / 2, (img.height - ch) / 2, cw, ch, camX - 2, -TOPX, dw, bh); }   // cover : recadrage centre, sans deformation
 }
 
 let TOPX = 110;
@@ -1064,7 +1065,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v55';
+const VERSION = 'v56';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1600,7 +1601,15 @@ function gooShoot(g, type, jet) {
   gooInit(g); const p = g.player, d = p.facing || 1;
   g.goo.push({ x: p.x + d * 14, y: p.y, z: (p.z || 0) + 48, vx: d * (jet ? 230 + Math.random() * 90 : 330), vz: jet ? 40 + Math.random() * 70 : 170, type, jet, sz: jet ? 1 : 0.5 + Math.random() * 1.3, vy: jet ? (Math.random() - 0.5) * 20 : 0 });
 }
+function jetsUpdate(g, dt) {
+  const lst = g.enemies.concat(g.corpses || []);
+  for (const f of lst) { if (!f.jets || !f.jets.length) continue;
+    for (let i = f.jets.length - 1; i >= 0; i--) { const j = f.jets[i]; j.life -= dt; if (j.life <= 0) { f.jets.splice(i, 1); continue; }
+      j.ph += dt * 9; const pulse = Math.max(0, Math.sin(j.ph)); if (pulse < 0.55) continue; const n = Math.ceil(5 * pulse * PERF.q);
+      for (let k = 0; k < n && g.drops.length < 900 * PERF.q + 100; k++) g.drops.push({ x: f.x, y: f.y, z: f.z + j.z, vx: j.dir * (280 + Math.random() * 360) * j.pw, vy: (Math.random() - 0.5) * 50, vz: 120 + Math.random() * 260 * pulse, r: 2 + Math.random() * 2.5, color: 0 }); } }
+}
 function gooUpdate(g, dt) {
+  jetsUpdate(g, dt);
   gooInit(g); const p = g.player, now = performance.now() / 1000;
   GOO.tl -= dt; if (g.violenceT > 0) g.violenceT -= dt;
   if (GOO.held && GOO.gauge > 0 && !p.dead()) { GOO.gauge = Math.max(0, GOO.gauge - dt * 0.1); { const low = GOO.gauge < 0.2, k = low ? GOO.gauge / 0.2 : 1; GOO.sp = (GOO.sp || 0) - dt; if (!low || (Math.sin(performance.now() / (60 + 90 * (1 - k))) > 0.2 && Math.random() < 0.25 + 0.6 * k)) for (let i = 0; i < (low ? 1 : 2); i++) { gooShoot(g, 'y', true); if (low) { const q = g.goo[g.goo.length - 1]; q.vx *= 0.35 + 0.65 * k; q.vz *= 0.5 + 0.5 * k; } } } GOO.ws = (GOO.ws || 0) - dt; if (GOO.ws <= 0) { GOO.ws = 0.16; gooSnd('water'); } }
