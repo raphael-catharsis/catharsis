@@ -572,11 +572,11 @@ class Game {
   bleed(f, dir, amount) {
     if (f.isEnemy && !f.dead()) { f.hitN = (f.hitN || 0) + 1; if (f.hitN <= 2) { this.bruise(f); if (f.isEnemy) { f.wound = (f.wound || 0) + 1; } return 0; } }
     this.bloodLevel = Math.min(BLOOD_MAX, this.bloodLevel + BLOOD_PER_HIT * amount);
-    for (let i = 0, nd = Math.ceil(45 * amount * PERF.q); i < nd && this.drops.length < 900 * PERF.q + 100; i++) this.drops.push({ x: f.x, y: f.y, z: f.z + 30 + ri(30), vx: dir * (40 + ri(160)) + (rnd() - 0.5) * 80, vy: (rnd() - 0.5) * 300, vz: 80 + ri(220), r: 2 + rnd() * 3, color: 0, src: f });
+    for (let i = 0, nd = Math.ceil(16 * amount * PERF.q); i < nd && this.drops.length < 900 * PERF.q + 100; i++) this.drops.push({ x: f.x, y: f.y, z: f.z + 30 + ri(30), vx: dir * (40 + ri(160)) + (rnd() - 0.5) * 80, vy: (rnd() - 0.5) * 300, vz: 80 + ri(220), r: 2 + rnd() * 3, color: 0, src: f });
     if (f.isEnemy) { f.jets = f.jets || []; f.jets.push({ life: 1.4 + rnd() * 1.2, z: 22 + ri(50), dir: rnd() < 0.7 ? dir : -dir, ph: rnd() * 6, pw: 0.8 + rnd() * 0.8 }); if (f.jets.length > 6) f.jets.shift(); }
-    if (typeof BAKE !== 'undefined' && BAKE) for (let i = 0, nw = Math.ceil(3 * amount); i < nw; i++) { bakeWall({ x: f.x + dir * (20 + ri(280)) + (rnd() - 0.5) * 120, y: GROUND_TOP - 36 - ri(150), r: 2.5 + Math.pow(rnd(), 1.6) * 13 * Math.min(1.6, 0.6 + amount * 0.5), dr: 6 + ri(40), seed: ri(100000), p: bloodPal() }); }
+    if (typeof BAKE !== 'undefined' && BAKE) for (let i = 0, nw = Math.ceil(1.5 * amount); i < nw; i++) { bakeWall({ x: f.x + dir * (20 + ri(280)) + (rnd() - 0.5) * 120, y: GROUND_TOP - 30 - 6 - ri((R.bgImg ? 140 : 34)), r: (2.5 + Math.pow(rnd(), 1.6) * 13 * Math.min(1.6, 0.6 + amount * 0.5)) * 0.55, dr: ri(R.bgImg ? 22 : 8), seed: ri(100000), p: bloodPal() }); }
     this.addSplat(f.x + dir * 8, f.y, 10 + ri(10) * amount);
-    for (let i = 0; i < 7; i++) this.addSplat(f.x + dir * (15 + ri(130)) + (rnd() - 0.5) * 60, f.y + ri(130) - 65, 4 + ri(9));
+    for (let i = 0; i < 3; i++) this.addSplat(f.x + dir * (15 + ri(130)) + (rnd() - 0.5) * 60, f.y + ri(130) - 65, 4 + ri(9));
     const zone = rnd(); let lo, hi, zi;
     if (zone < 0.25 || (this.player.inAir() && f.isEnemy)) { lo = 0.78; hi = 0.98; zi = 0; } else if (zone < 0.75) { lo = 0.35; hi = 0.78; zi = 1; } else { lo = 0.02; hi = 0.35; zi = 2; }
     f.zoneHits[zi]++;
@@ -627,7 +627,7 @@ class Game {
     const wasDead = e.dead(); e.hp = 0; e.exploded = true; e.deadTimer = 0.5; if (!wasDead) this.registerKill();
     this.score += 50; this.bloodLevel = Math.min(BLOOD_MAX, this.bloodLevel + BLOOD_PER_HIT * 4);
     for (let i = 0; i < 230; i++) { const a = rnd() * Math.PI * 2, sp = 60 + ri(380); this.drops.push({ x: e.x, y: e.y, z: e.z + 25 + ri(30), vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.3, vz: 120 + ri(380), r: i < 18 ? 5 + rnd() * 4 : 2 + rnd() * 3, color: 0 }); }
-    for (let i = 0; i < 36; i++) this.addSplat(e.x + ri(300) - 150, e.y + ri(180) - 90, 9 + ri(18));
+    for (let i = 0; i < 14; i++) this.addSplat(e.x + ri(300) - 150, e.y + ri(180) - 90, 9 + ri(18));
     this.booms.push({ x: e.x, y: e.y, z: e.z + 35, t: 0, kind: 0, seed: ri(100000) }); this.booms.push({ x: e.x + ri(60) - 30, y: e.y, z: e.z + 55, t: -0.08, kind: 0, seed: ri(100000) }); this.booms.push({ x: e.x + ri(80) - 40, y: e.y, z: e.z + 20, t: -0.16, kind: 0, seed: ri(100000) });
     // le sprite eclate en gros morceaux
     this.breakOff(e, dir, 5, 1); this.breakOff(e, dir, 2, 0); this.breakOff(e, dir, 2, 2);
@@ -646,7 +646,7 @@ class Game {
       const d = this.drops[i]; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; d.vz -= 700 * dt;
       { const p = this.player; if (d.color === 0 && d.src !== p && !d.hitP && !p.dead() && Math.abs(d.x - p.x) < 16 && Math.abs(d.y - p.y) < 10 && d.z - (p.z || 0) > 4 && d.z - (p.z || 0) < 80 && Math.random() < 0.18) {   /* eclaboussure qui colle sur le perso */
         d.hitP = 1; p.spots = p.spots || []; p.spots.push({ dx: Math.max(-14, Math.min(14, d.x - p.x)) * (p.facing || 1), dz: Math.max(6, Math.min(78, d.z - (p.z || 0))), type: 'p', t: 0, born: performance.now() / 1000, r: 1.5 + Math.pow(Math.random(), 1.5) * 4.5 }); if (p.spots.length > 90) p.spots.shift(); } }
-      if (d.z <= 0) { if (d.color === 0) this.addSplat(d.x, d.y, d.r * 1.6); this.drops.splice(i, 1); }
+      if (d.z <= 0) { if (d.color === 0 && Math.random() < 0.5) this.addSplat(d.x, d.y, d.r * 1.6); this.drops.splice(i, 1); }
     }
   }
 }
@@ -964,17 +964,20 @@ function bkChunk(map, ci, yt, h) {
   return b;
 }
 function bkEach(map, x0, x1, yt, h, fn) { for (let ci = Math.floor(x0 / BCW); ci <= Math.floor(x1 / BCW); ci++) { const b = bkChunk(map, ci, yt, h); b.g.save(); b.g.translate(-ci * BCW, -yt); fn(b.g); b.g.restore(); } }
-const BK_YT = () => GROUND_TOP - 40, BK_H = () => VIEW_H - (GROUND_TOP - 40) + 8, WL_YT = () => GROUND_TOP - 210, WL_H = () => 200;
+const BK_YT = () => GROUND_TOP - 40, BK_H = () => VIEW_H - (GROUND_TOP - 40) + 8, WL_YT = () => GROUND_TOP - 240, WL_H = () => 220, WALL_H = 46;
+function drawBackWall(c, camX, viewW) { const y1 = GROUND_TOP - 30, y0 = y1 - WALL_H; c.fillStyle = '#B9A07A'; fr(c, camX, y0, camX + viewW, y1); c.fillStyle = 'rgba(0,0,0,.10)'; fr(c, camX, y0, camX + viewW, y0 + 3); c.fillStyle = 'rgba(0,0,0,.07)'; for (let x = Math.floor(camX / 92) * 92; x < camX + viewW; x += 92) fr(c, x, y0, x + 2, y1); for (let y = y0 + 15; y < y1; y += 15) fr(c, camX, y, camX + viewW, y + 1); }
 function bakeSplat(s) { bkEach(BAKE.c, s.x - s.r * 3, s.x + s.r * 3, BK_YT(), BK_H(), g => drawSplat(g, s)); }
 function bakeWall(s) { bkEach(BAKE.w, s.x - s.r * 2, s.x + s.r * 2, WL_YT(), WL_H(), g => drawWallOne(g, s)); }
 function bakePrint(f) {
   const col = f.col ? (f.col === 'y' ? GC.y : f.col === 'v' ? GC.v : GC.b) : BLOOD_HEX, al = Math.max(0, Math.min(1, f.a)) * 0.88;
   bkEach(BAKE.c, Math.min(f.x, f.prev ? f.prev.x : f.x) - 10, Math.max(f.x, f.prev ? f.prev.x : f.x) + 10, BK_YT(), BK_H(), c => {
     c.save(); c.scale(1, 0.5); c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = col; c.fillStyle = col; c.globalAlpha = al;
-    if (f.prev) { c.lineWidth = 13; c.beginPath(); c.moveTo(f.prev.x, f.prev.y * 2); c.lineTo(f.x, f.y * 2); c.stroke();
-      c.strokeStyle = '#fff'; c.lineWidth = 2.5; c.globalAlpha = al * 0.28; c.beginPath(); c.moveTo(f.prev.x, f.prev.y * 2 - 3); c.lineTo(f.x, f.y * 2 - 3); c.stroke();
-      c.strokeStyle = '#000'; c.lineWidth = 1.4; c.globalAlpha = al * 0.22; c.beginPath(); c.moveTo(f.prev.x, f.prev.y * 2 + 6); c.lineTo(f.x, f.y * 2 + 6); c.stroke(); }
-    else { c.beginPath(); c.ellipse(f.x, f.y * 2, 6.5, 6.5, 0, 0, 7); c.fill(); }
+    const nz = 0.82 + 0.2 * Math.sin(f.x * 0.09 + f.y * 0.13) + 0.12 * Math.sin(f.x * 0.31 + 1.7), lw = Math.max(2.5, (3 + 12 * Math.min(1, f.a * 0.9)) * nz);   // largeur = quantite de liquide restante, irreguliere
+    if (f.prev) { c.lineWidth = lw; c.beginPath(); c.moveTo(f.prev.x, f.prev.y * 2); c.lineTo(f.x, f.y * 2); c.stroke();
+      if (Math.random() < 0.14 * Math.min(1, f.a)) { const sd = Math.random() < 0.5 ? -1 : 1, rr = 1.2 + Math.random() * 3.2; c.globalAlpha = al * 0.9; c.beginPath(); c.ellipse(f.x + (Math.random() - 0.5) * 10, f.y * 2 + sd * (lw * 0.5 + rr + Math.random() * 6), rr * 1.3, rr, 0, 0, 7); c.fill(); c.globalAlpha = al; }
+      c.strokeStyle = '#fff'; c.lineWidth = Math.max(1, lw * 0.19); c.globalAlpha = al * 0.28; c.beginPath(); c.moveTo(f.prev.x, f.prev.y * 2 - lw * 0.23); c.lineTo(f.x, f.y * 2 - lw * 0.23); c.stroke();
+      c.strokeStyle = '#000'; c.lineWidth = 1.4; c.globalAlpha = al * 0.22; c.beginPath(); c.moveTo(f.prev.x, f.prev.y * 2 + lw * 0.46); c.lineTo(f.x, f.y * 2 + lw * 0.46); c.stroke(); }
+    else { c.beginPath(); c.ellipse(f.x, f.y * 2, lw * 0.5, lw * 0.5, 0, 0, 7); c.fill(); }
     c.restore(); });
 }
 function drawBaked(c, camX, viewW) {
@@ -984,7 +987,7 @@ function drawBaked(c, camX, viewW) {
 function drawWallOne(c, s) {
   const P = s.p || DEFP;
   for (let pass = 0; pass < 2; pass++) { const k = pass ? 0.85 : 1.1; c.fillStyle = pass ? P[1] : P[0]; c.beginPath();
-    blobPath(c, s.x, s.y, s.r * k, s.seed, 1); c.rect(s.x - s.r * 0.18 * k, s.y, s.r * 0.36 * k, s.dr * k); c.moveTo(s.x + s.r * 0.3 * k, s.y + s.dr * k); c.arc(s.x, s.y + s.dr * k, s.r * 0.3 * k, 0, 7); c.fill(); }
+    blobPath(c, s.x, s.y, s.r * k, s.seed, 1); if (s.dr > 3) { c.rect(s.x - s.r * 0.16 * k, s.y, s.r * 0.32 * k, s.dr * k); c.moveTo(s.x + s.r * 0.26 * k, s.y + s.dr * k); c.arc(s.x, s.y + s.dr * k, s.r * 0.26 * k, 0, 7); } c.fill(); }
 }
 const DEFP = ['rgba(64,4,10,.8)', 'rgba(142,12,20,.87)', 'rgba(179,18,27,.87)'];
 function bloodPal() { return [tc(64, 4, 10, .8), tc(142, 12, 20, .87), tc(179, 18, 27, .87)]; }
@@ -1108,6 +1111,7 @@ function drawWorld(c, g, camX, viewW) {
     for (let x = Math.floor(camX / 80) * 80; x < camX + viewW; x += 80) fr(c, x, GROUND_TOP - 30, x + 2, VIEW_H);
   }
   if (gI()) { if (R.persp) { try { drawGroundPersp(c, camX, viewW); } catch (e) { drawGroundImg(c, camX, viewW); } } else drawGroundImg(c, camX, viewW); }
+  if (!R.bgImg) drawBackWall(c, camX, viewW);
   drawBaked(c, camX, viewW);
   if (typeof NET !== 'undefined' && NET.role === 'guest') { for (const sp of g.splats) if (sp.x > camX - 70 && sp.x < camX + viewW + 70) drawSplat(c, sp); }
   if (typeof drawGooGround === 'function') drawGooGround(c, g, camX, viewW);
@@ -1186,7 +1190,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v81';
+const VERSION = 'v82';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
