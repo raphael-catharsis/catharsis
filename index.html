@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Catharsis Sandbox</title>
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Catharsis Sandbox</title>
 <style>html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;font-family:sans-serif}
 #vid{position:fixed;inset:0;z-index:0}#vid iframe{width:100%;height:100%;border:0;pointer-events:none}
 #cv{position:fixed;inset:0;z-index:1;touch-action:none}
@@ -24,6 +24,7 @@ document.getElementById('cathR').onclick=function(){location.href=location.pathn
 document.getElementById('cathC').onclick=function(){try{var k=[];for(var i=0;i<localStorage.length;i++){var s=localStorage.key(i);if(s.indexOf('cath_')===0&&s!=='cath_lite')k.push(s)}k.forEach(function(s){localStorage.removeItem(s)})}catch(e){}location.href=location.pathname+'?r='+Date.now()}}
 window.__fail=show;window.addEventListener('error',function(e){if(e&&e.message&&!window.__booted)show(e.message+' ('+(e.filename||'').split('/').pop()+':'+e.lineno+')')});
 window.addEventListener('unhandledrejection',function(e){if(!window.__booted)show('promesse: '+(e.reason&&e.reason.message||e.reason))});
+setTimeout(function(){try{if(location.protocol.indexOf('http')!==0)return;fetch(location.pathname+'?nc='+Date.now(),{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){var m=t.match(/VERSION = 'v(\d+)'/);if(!m||typeof VERSION==='undefined')return;var nv=+m[1],cv=+String(VERSION).replace(/\D/g,'');if(nv>cv&&!sessionStorage.getItem('cath_upd'+nv)){sessionStorage.setItem('cath_upd'+nv,'1');location.replace(location.pathname+'?v='+nv+'&t='+Date.now())}}).catch(function(){})}catch(e){}},4000);
 setTimeout(function(){if(!window.__booted)show('Aucun démarrage après 6 s (fichier incomplet, ancienne version en cache ou erreur silencieuse). Réessaie avec le bouton ci-dessous.')},6000);})();
 </script>
 <script>
@@ -1223,7 +1224,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v101';
+const VERSION = 'v102';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -2032,7 +2033,7 @@ function netJoinId(id, fail, auto) {
 function netAuto(i, tries) {
   i = i || 1; tries = tries || 0; netClose(); netMsg('Recherche d\'une partie en ligne...'); const id = 'catharsis-lobby-' + i; let opened = false;
   const p = new Peer(id); NET.peer = p;
-  p.on('open', () => { opened = true; NET.code = 'LOBBY'; NET.role = 'host'; netMsg('Aucune partie en cours: tu en as créé une.\nReste sur cette page: les autres joueurs qui appuient sur REJOINDRE UNE PARTIE EN LIGNE te rejoignent automatiquement.'); });
+  p.on('open', () => { opened = true; NET.code = 'LOBBY'; NET.role = 'host'; netMsg('Aucune partie en cours: tu en as créé une.\nReste sur cette page: les autres joueurs qui appuient sur REJOINDRE UNE PARTIE te rejoignent automatiquement.'); });
   p.on('error', e => {
     if (opened) { netMsg('Erreur réseau (' + e.type + ').'); return; }
     if (e.type === 'unavailable-id') { try { p.destroy(); } catch (_) { } netJoinId(id, why => { if (why === 'gone' && tries < 2) netAuto(i, tries + 1); else if (i < 3) netAuto(i + 1, 0); else netMsg('Aucune partie libre pour le moment (' + why + ').\nRéessaie dans un instant.'); }, true); }
@@ -2180,7 +2181,7 @@ function netHide() { const b = document.getElementById('netBox'); if (b) b.style
 function netUI() {
   const btn = document.createElement('button'); btn.id = 'netBtn'; btn.textContent = 'ONLINE'; btn.style.cssText = 'position:fixed;top:126px;left:6px;z-index:6;font:bold 11px sans-serif;padding:4px 10px;background:rgba(30,60,120,.85);color:#fff;border:1px solid #6af;border-radius:12px;opacity:.9';
   const box = document.createElement('div'); box.id = 'netBox'; box.style.cssText = 'position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.7);display:none;align-items:flex-start;justify-content:center;overflow:auto;padding-top:6px';
-  box.innerHTML = '<div style="background:#1b1b22;color:#fff;border:2px solid #6af;border-radius:10px;padding:14px;width:min(90vw,380px);font-family:sans-serif"><h2 style="margin:0 0 8px;font-size:18px">COOP EN LIGNE (2 joueurs)</h2><button id="netA" style="display:block;width:100%;padding:16px;font-size:17px;margin:6px 0;background:#2a9d4a;color:#fff;border:0;border-radius:6px">REJOINDRE UNE PARTIE EN LIGNE</button><div style="font-size:12px;color:#aaa;margin:4px 0">Sans code : tu rejoins une partie ouverte, ou tu en crées une et on te rejoint.</div><button id="netT" style="background:none;border:0;color:#6af;font-size:12px;padding:4px 0">Code (secours)</button><div id="netCodeBox" style="display:none"><button id="netH" style="display:block;width:100%;padding:12px;font-size:16px;margin:6px 0;background:#3D7BE0;color:#fff;border:0;border-radius:6px">CRÉER UNE PARTIE</button><div style="display:flex;gap:6px;margin:6px 0"><input id="netC" maxlength="4" placeholder="CODE" style="flex:1;font-size:20px;text-transform:uppercase;text-align:center;letter-spacing:6px;padding:8px;border-radius:6px;border:1px solid #666;background:#000;color:#fff"><button id="netJ" style="padding:0 14px;font-size:16px;background:#2a9d4a;color:#fff;border:0;border-radius:6px">REJOINDRE</button></div></div><div id="netMsg" style="white-space:pre-line;font-size:14px;color:#ddd;min-height:40px;margin:6px 0">Appuie sur REJOINDRE UNE PARTIE EN LIGNE.</div><button id="netX" style="display:block;width:100%;padding:9px;font-size:14px;background:#000;color:#fff;border:1px solid #555;border-radius:6px">FERMER</button></div>';
+  box.innerHTML = '<div style="background:#1b1b22;color:#fff;border:2px solid #6af;border-radius:10px;padding:14px;width:min(90vw,380px);font-family:sans-serif"><h2 style="margin:0 0 8px;font-size:18px">COOP EN LIGNE (2 joueurs) <span style=\"font-size:12px;color:#6af\">' + VERSION + '</span></h2><button id="netA" style="display:block;width:100%;padding:16px;font-size:17px;margin:6px 0;background:#2a9d4a;color:#fff;border:0;border-radius:6px">REJOINDRE UNE PARTIE</button><div style="font-size:12px;color:#aaa;margin:4px 0">Sans code. Si une partie est ouverte (ton ami a appuyé avant toi), tu la rejoins. Sinon tu en crées une et ton ami te rejoint en appuyant sur le même bouton. Les deux doivent avoir la version affichée en haut de ce cadre.</div><button id="netT" style="background:none;border:0;color:#445;font-size:10px;padding:4px 0">.</button><div id="netCodeBox" style="display:none"><button id="netH" style="display:block;width:100%;padding:12px;font-size:16px;margin:6px 0;background:#3D7BE0;color:#fff;border:0;border-radius:6px">CRÉER UNE PARTIE</button><div style="display:flex;gap:6px;margin:6px 0"><input id="netC" maxlength="4" placeholder="CODE" style="flex:1;font-size:20px;text-transform:uppercase;text-align:center;letter-spacing:6px;padding:8px;border-radius:6px;border:1px solid #666;background:#000;color:#fff"><button id="netJ" style="padding:0 14px;font-size:16px;background:#2a9d4a;color:#fff;border:0;border-radius:6px">REJOINDRE</button></div></div><div id="netMsg" style="white-space:pre-line;font-size:14px;color:#ddd;min-height:40px;margin:6px 0">Appuie sur REJOINDRE UNE PARTIE.</div><button id="netX" style="display:block;width:100%;padding:9px;font-size:14px;background:#000;color:#fff;border:1px solid #555;border-radius:6px">FERMER</button></div>';
   document.body.appendChild(btn); document.body.appendChild(box);
   const stop = e => e.stopPropagation(); for (const el of [btn, box]) for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'keydown', 'keyup']) el.addEventListener(ev, stop);
   btn.onclick = () => { box.style.display = 'flex'; }; document.getElementById('netC').addEventListener('keydown', e => { if (e.key === 'Enter') netJoin(e.target.value); }); document.getElementById('netX').onclick = netHide; document.getElementById('netA').onclick = () => netAuto(1); document.getElementById('netT').onclick = () => { const b = document.getElementById('netCodeBox'); b.style.display = b.style.display === 'none' ? 'block' : 'none'; }; document.getElementById('netH').onclick = netHost; document.getElementById('netJ').onclick = () => netJoin(document.getElementById('netC').value);
@@ -2464,6 +2465,7 @@ const frenMode = () => store.get('frenMode', 1);   // 0 aucun, 1 doux, 2 fort
   playMyHit = function () {
     FREN.v = Math.min(1, FREN.v + 0.075);
     const r = pmh.apply(this, arguments);
+    try { hitFx(window.HITRATE - 1); } catch (x) { }
     return r;
   };
   const sh = SFX.hit; SFX.hit = function (k, d, p) { try { if (!p && !store.get('hitOff', false)) impactTick(); else window.HITRATE = 1; } catch (e) { } return sh.apply(this, arguments); };
@@ -2570,9 +2572,24 @@ function frenTunnel(dt) {
   for (const p of tunP) { p.d -= dt * diag * p.v * (0.6 + k); p.a += dt * 0.5; if (p.d < r0 * 0.6) { p.d = diag * (0.95 + Math.random() * 0.2); p.a = Math.random() * 6.283; } if (p.d > r0 * 0.7) { g.fillStyle = Math.random() < 0.15 ? 'rgba(255,255,255,0.55)' : 'rgba(150,10,20,0.6)'; g.beginPath(); g.arc(W / 2 + Math.cos(p.a) * p.d, H / 2 + Math.sin(p.a) * p.d * 0.75, p.s, 0, 7); g.fill(); } }
 }
 
+// v102 : son d'impact: a partir d'un certain pitch il sature (distorsion), plus haut encore il prend de la reverb
+let hfxIR = null; const hfxCurves = {};
+function hitFx(e) {
+  if (e < 0.5 || !Snd.ctx || !myHitG || !Snd.master) return; const c = Snd.ctx;
+  const dist = Math.min(1, (e - 0.5) / 0.3), wet = e > 0.8 ? Math.min(1, (e - 0.8) / 0.2) : 0;
+  const q = Math.round(dist * 4); if (!hfxCurves[q]) { const n = 1024, cu = new Float32Array(n), k = 4 + q * 22; for (let i = 0; i < n; i++) { const x = i * 2 / (n - 1) - 1; cu[i] = Math.tanh(k * x) / Math.tanh(k); } hfxCurves[q] = cu; }
+  const ws = c.createWaveShaper(); ws.curve = hfxCurves[q]; ws.oversample = '2x'; const pre = c.createGain(); pre.gain.value = 1 + dist * 1.5; const post = c.createGain(); post.gain.value = 1 / (1 + dist * 1.2);
+  try { myHitG.disconnect(); } catch (x) { return; }
+  myHitG.connect(pre); pre.connect(ws); ws.connect(post); post.connect(Snd.master);
+  if (wet > 0) {
+    if (!hfxIR) { const n = Math.floor(c.sampleRate * 0.7); hfxIR = c.createBuffer(2, n, c.sampleRate); for (let ch = 0; ch < 2; ch++) { const d = hfxIR.getChannelData(ch); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.4); } }
+    const cv = c.createConvolver(); cv.buffer = hfxIR; const wg = c.createGain(); wg.gain.value = 0.9 * wet; post.connect(cv); cv.connect(wg); wg.connect(Snd.master);
+  }
+}
+
 // ---- v95/v96 : bouton SPECIAL tactile, barre de RAGE, mode rage (speciaux gratuits + excrements LIQUIDES permanents), speciaux a debloquer ----
 const RB = { v: 0, on: false, k0: 0 };   // barre de rage 0..1, mode rage actif
-const RB_PER_KILL = 0.06, RB_RAGE_SEC = 12;
+const RB_PER_KILL = 0.06, RB_RAGE_SEC = 12, SP_CD = 20;   // hors rage: 1 special toutes les 20 s; en rage: illimite (0,4 s)
 {
   const og = gooShoot;
   gooShoot = function (g, type, jet, pw) {
@@ -2617,7 +2634,7 @@ const spPow = () => RB.on ? 1.8 : 1 + 0.8 * RB.v;
     if (k > RB.k0) { if (!RB.on) RB.v = Math.min(1, RB.v + RB_PER_KILL * (k - RB.k0)); RB.k0 = k; }
     if (g.gameOver && (RB.v || RB.on)) { RB.v = 0; RB.on = false; window.SPPOW = 1; }
     if (RB.on) { RB.v = Math.max(0, RB.v - dt / RB_RAGE_SEC); if (RB.v <= 0) { RB.on = false; g.notice = 'La rage retombe'; g.noticeT = 1.2; } }
-    else if (RB.v >= 1) { RB.on = true; RB.v = 1; g.notice = 'MODE RAGE ! Speciaux illimites'; g.noticeT = 2; try { gooSnd('splash'); } catch (e) { } }
+    else if (RB.v >= 1) { RB.on = true; RB.v = 1; SP.cd = 0; g.notice = 'MODE RAGE ! Speciaux illimites'; g.noticeT = 2; try { gooSnd('splash'); } catch (e) { } }
     else RB.v = Math.max(0, RB.v - dt * 0.01);
     spUi();
     return r;
@@ -2626,13 +2643,13 @@ const spPow = () => RB.on ? 1.8 : 1 + 0.8 * RB.v;
 }
 function spLaunch() {
   const g = game; if (title || g.gameOver || paused) return;
-  const s = SPL[spSelIdx()]; if (SP.cd > 0) { toast('Recharge...'); return; }
+  const s = SPL[spSelIdx()]; if (SP.cd > 0) { toast(RB.on ? 'Recharge...' : 'Recharge : ' + Math.ceil(SP.cd) + ' s (illimite en RAGE)'); return; }
   const pw = spPow(); window.SPPOW = pw;
   if (s.id === 'poo') { const n0 = SP.list.length; doSpecial('poo'); for (let i = n0; i < SP.list.length; i++) { const b = SP.list[i]; b.r *= pw; b.vx *= 0.8 + 0.4 * pw; } if (RB.on) { liqBurst(g, 1, 1.4, 3); g.notice = 'RAGE : EXCREMENT LIQUIDE !'; g.noticeT = 1.4; } }
   else if (s.id === 'pee') { doSpecial('pee'); SP.jet *= pw; }
   else if (s.id === 'flood') { SP.cd = 2; liqBurst(g, 1, 1.4 * pw, 4); g.notice = 'DELUGE !'; g.noticeT = 1.2; }
   else if (s.id === 'rain') { SP.cd = 2; const p = g.player; gooInit(g); for (let i = 0; i < Math.round(60 * pw) && g.goo.length < 700; i++) g.goo.push({ x: p.x, y: p.y, z: (p.z || 0) + 50, vx: (Math.random() - 0.5) * 800, vz: 120 + Math.random() * 240, type: 'y', jet: true, sz: 1, vy: (Math.random() - 0.5) * 220 }); gooSnd('water'); g.notice = 'PLUIE !'; g.noticeT = 1.2; }
-  if (RB.on) SP.cd = Math.min(SP.cd, 0.4);
+  SP.cd = RB.on ? 0.4 : SP_CD;
 }
 function spCycle() { let i = spSelIdx(); for (let n = 1; n <= SPL.length; n++) { const j = (i + n) % SPL.length; if (spOpen(SPL[j])) { i = j; break; } } store.set('spSel', i); toast('Special : ' + SPL[i].name); spUi(); }
 function spMenu(d, item) {
@@ -2643,7 +2660,7 @@ function spMenu(d, item) {
 let spBtnEl, spBar, spBar2, spLbl;
 function spUi() {
   if (!spBtnEl) return; const sel = SPL[spSelIdx()], v = Math.round(RB.v * 100) + '%';
-  if (spLbl && spLbl.textContent !== sel.name + (RB.on ? ' !' : '')) spLbl.textContent = sel.name + (RB.on ? ' !' : '');
+  const lt = sel.name + (RB.on ? ' !' : (SP.cd > 0.5 ? ' ' + Math.ceil(SP.cd) + 's' : '')); if (spLbl && spLbl.textContent !== lt) spLbl.textContent = lt; spBtnEl.style.opacity = (!RB.on && SP.cd > 0.5) ? 0.6 : 1;
   spBar.style.width = v; spBar2.style.width = v; spBtnEl.style.background = RB.on ? 'rgba(190,20,255,.95)' : 'rgba(120,30,160,.9)'; spBtnEl.style.boxShadow = RB.on ? '0 0 14px #c0f' : '';
 }
 window.__spDown = () => { spLaunch.t = performance.now(); };
