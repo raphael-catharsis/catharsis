@@ -842,6 +842,7 @@ function drawFighter(c, f, time) {
   // 3) taches : seulement sur le perso
   sc.globalCompositeOperation = 'source-atop';
   drawStains(sc, f, b.l, b.t, b.w, b.h);
+  if (f.spots && f.spots.length && typeof drawSpotsSprite === 'function') drawSpotsSprite(sc, f);
   // bords sanglants des trous (sur le perso restant)
   sc.globalCompositeOperation = 'source-atop'; sc.strokeStyle = tc(120,0,16,.85); sc.lineWidth = 1.6;
   for (const h of f.holes) { polyPath(sc, h); sc.stroke(); }
@@ -1063,7 +1064,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v52';
+const VERSION = 'v53';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1596,7 +1597,7 @@ function gooSnd(kind) {
 function gooInit(g) { if (!g.goo) { g.goo = []; g.stains = []; g.bottles = []; } }
 function gooShoot(g, type, jet) {
   gooInit(g); const p = g.player, d = p.facing || 1;
-  g.goo.push({ x: p.x + d * 14, y: p.y, z: 48, vx: d * (jet ? 230 + Math.random() * 90 : 330), vz: jet ? 40 + Math.random() * 70 : 170, type, jet, sz: jet ? 1 : 0.5 + Math.random() * 1.3, vy: jet ? (Math.random() - 0.5) * 20 : 0 });
+  g.goo.push({ x: p.x + d * 14, y: p.y, z: (p.z || 0) + 48, vx: d * (jet ? 230 + Math.random() * 90 : 330), vz: jet ? 40 + Math.random() * 70 : 170, type, jet, sz: jet ? 1 : 0.5 + Math.random() * 1.3, vy: jet ? (Math.random() - 0.5) * 20 : 0 });
 }
 function gooUpdate(g, dt) {
   gooInit(g); const p = g.player, now = performance.now() / 1000;
@@ -1612,7 +1613,7 @@ function gooUpdate(g, dt) {
   for (let i = g.goo.length - 1; i >= 0; i--) {
     const o = g.goo[i]; o.vz -= 520 * dt; o.x += o.vx * dt; o.y = clamp(o.y + o.vy * dt, GROUND_TOP - 25, GROUND_BOTTOM + 10); o.z += o.vz * dt;
     let hit = null; for (const e of g.enemies) { if (e.dead()) continue; if (Math.abs(e.x - o.x) < 20 && Math.abs(e.y - o.y) < 18 && o.z > 0 && o.z < 85) { hit = e; break; } }
-    if (hit) { hit.spots = hit.spots || []; { const cdx = Math.max(-14, Math.min(14, o.x - hit.x)), cdz = Math.max(8, Math.min(75, o.z)); if (o.jet) hit.spots.push({ dx: cdx, dz: cdz, type: o.type, t: now, born: now, r: 5 + Math.random() * 3 }); else { hit.spots.push({ dx: cdx, dz: cdz, type: o.type, t: now, born: now, r: 11 + 8 * o.sz }); for (let k = 0; k < 5; k++) hit.spots.push({ dx: Math.max(-16, Math.min(16, cdx + (Math.random() - 0.5) * 30)), dz: Math.max(6, Math.min(78, cdz + (Math.random() - 0.5) * 60)), type: o.type, t: now, born: now + 0.03 * k, r: 7 + 7 * o.sz * Math.random() }); } } if (hit.spots.length > 400) hit.spots.shift(); if (!o.jet) gooSnd('splash'); else if (Math.random() < 0.1) gooSnd('water'); if (!o.jet || Math.random() < 0.1) { g.say(hit, 'hit', 0.5); } if (!o.jet) { g.stains.push({ x: o.x, y: o.y, r: 6 + 6 * o.sz, type: o.type, t: now }); } g.goo.splice(i, 1); continue; }
+    if (hit) { hit.spots = hit.spots || []; { const cdx = Math.max(-18, Math.min(18, o.x - hit.x)), cdz = Math.max(8, Math.min(75, o.z)); if (o.jet) hit.spots.push({ dx: cdx, dz: cdz, type: o.type, t: now, born: now, r: 5 + Math.random() * 3 }); else { hit.spots.push({ dx: cdx, dz: cdz, type: o.type, t: now, born: now, r: 11 + 8 * o.sz }); for (let k = 0; k < 5; k++) hit.spots.push({ dx: Math.max(-22, Math.min(22, cdx + (Math.random() - 0.5) * 36)), dz: Math.max(6, Math.min(78, cdz + (Math.random() - 0.5) * 60)), type: o.type, t: now, born: now + 0.03 * k, r: 7 + 7 * o.sz * Math.random() }); } } if (hit.spots.length > 400) hit.spots.shift(); if (!o.jet) gooSnd('splash'); else if (Math.random() < 0.1) gooSnd('water'); if (!o.jet || Math.random() < 0.1) { g.say(hit, 'hit', 0.5); } if (!o.jet) { g.stains.push({ x: o.x, y: o.y, r: 6 + 6 * o.sz, type: o.type, t: now }); } g.goo.splice(i, 1); continue; }
     if (o.z <= 0) { g.stains.push({ x: o.x, y: o.y, r: o.jet ? 5 + Math.random() * 3 : 6 + 7 * o.sz, type: o.type, t: now }); if (!o.jet) gooSnd(Math.random() < 0.5 ? 'plop' : 'splash'); g.goo.splice(i, 1); }
   }
   for (const e of g.enemies) if (e.spots) e.spots = e.spots.filter(s => s.type !== 'y' || now - s.t < 12);
@@ -1646,7 +1647,7 @@ function drawGooGround(c, g, camX, viewW) {
 }
 (function () {
   const dw = drawWorld;
-  drawWorld = function (c, g, camX, viewW) { dw(c, g, camX, viewW); { const now = performance.now() / 1000; for (const e of g.enemies) if (e.spots && !e.dead()) for (const s of e.spots) { c.globalAlpha = s.type === 'y' ? Math.max(0.2, Math.min(0.9, (12 - (now - s.t)) / 5)) : 0.95; c.fillStyle = s.type === 'y' ? '#E0CC30' : '#4A2A0C'; { const kk = s.born ? Math.max(0.1, Math.min(1, (now - s.born) / 0.45)) : 1, rr = s.r * (1 - (1 - kk) * (1 - kk)); ell(c, e.x + s.dx - rr, e.y - s.dz - rr * 0.8, e.x + s.dx + rr, e.y - s.dz + rr * 0.8); } } c.globalAlpha = 1; } if (g.goo) for (const o of g.goo) { c.fillStyle = o.type === 'y' ? '#F0DC30' : '#5A3410'; const r = o.jet ? 2 : 3 + 3.5 * o.sz; c.fillRect(o.x - r, o.y - o.z - r, r * 2, r * 2); } };
+  drawWorld = function (c, g, camX, viewW) { dw(c, g, camX, viewW);  if (g.goo) for (const o of g.goo) { c.fillStyle = o.type === 'y' ? '#F0DC30' : '#5A3410'; const r = o.jet ? 2 : 3 + 3.5 * o.sz; c.fillRect(o.x - r, o.y - o.z - r, r * 2, r * 2); } };
   const mk = (id, txt, top, bg) => { const b = document.createElement('button'); b.id = id; b.innerHTML = txt; b.style.cssText = 'position:fixed;right:2.6vw;top:' + top + ';z-index:5;width:92px;height:42px;font:bold 12px sans-serif;color:#fff;border:2px solid #fff;border-radius:12px;background:' + bg + ';touch-action:none;overflow:hidden;padding:0'; document.body.appendChild(b); return b; };
   const py = mk('peeBtn', 'URINE<div style="height:5px;background:#333;margin:2px 8px 0"><div id="peeBar" style="height:5px;width:50%;background:#fff"></div></div>', '51%', 'rgba(210,180,0,.85)');
   const br = mk('brBtn', 'EXCRÉMENT<div style="height:5px;background:#333;margin:2px 8px 0"><div id="pooBar" style="height:5px;width:60%;background:#fff"></div></div>', '64%', 'rgba(110,64,20,.9)');
@@ -1655,6 +1656,13 @@ function drawGooGround(c, g, camX, viewW) {
   br.addEventListener('pointerdown', e => { stop(e); if (GOO.tl > 0) return; if (GOO.poo < 0.1) { toast('Plus d\'excrement: mange de la nourriture au sol'); return; } GOO.poo -= 0.1; GOO.tl = 0.3; gooShoot(game, 'b', false); gooSnd('throw'); });
   [py, br].forEach(b => b.addEventListener('contextmenu', e => e.preventDefault()));
 })();
+
+function drawSpotsSprite(c, f) {
+  const now = performance.now() / 1000; c.globalCompositeOperation = 'source-atop';
+  for (const s of f.spots) { c.globalAlpha = s.type === 'y' ? Math.max(0.2, Math.min(0.9, (12 - (now - s.t)) / 5)) : 0.95; c.fillStyle = s.type === 'y' ? '#E0CC30' : '#4A2A0C';
+    const kk = s.born ? Math.max(0.1, Math.min(1, (now - s.born) / 0.45)) : 1, rr = s.r * (1 - (1 - kk) * (1 - kk)), x = s.dx * f.facing, y = -s.dz; ell(c, x - rr, y - rr * 0.8, x + rr, y + rr * 0.8); }
+  c.globalAlpha = 1;
+}
 
 // evenement tres rare : des persos font une ronde autour du joueur, dansent, puis se dispersent.
 const DANCE = { next: 60 + Math.random() * 60, t: 0, on: false, members: [], ang: 0 };
