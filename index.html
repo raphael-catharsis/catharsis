@@ -1226,7 +1226,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v105';
+const VERSION = 'v106';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1982,24 +1982,40 @@ const HITMP3C = "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYzLjE3LjEwMAAAAAAAAAAAAAAA//v
 //# sourceMappingURL=peerjs.min.js.map
 
 // ---- v59 : coop en ligne 2 joueurs (PeerJS Cloud gratuit, code de 4 lettres). L'hote simule tout, l'invite envoie ses touches et affiche l'etat recu. ----
-const NET = { role: null, on: false, peer: null, conn: null, nid: 0, rin: {}, pooQ: [], out: [], sfxq: [], hc: new Map(), lc: new Map(), map: new Map(), acc: 0, sacc: 0, g2: 1, g3: 1, lsp: '', lst: '', off: undefined, code: '' };
+const NET = { role: null, on: false, peer: null, conn: null, nid: 0, rin: {}, pooQ: [], out: [], sfxq: [], hc: new Map(), lc: new Map(), map: new Map(), acc: 0, sacc: 0, g2: 1, g3: 1, lsp: '', lst: '', off: undefined, code: '', slots: [], pend: 0 };
+const NET_MAX = 3;   // v106 : jusqu'a 3 invites + l'hote = 4 joueurs
 function netToURL(img, mx, type, q) { try { if (!img) return null; const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height; if (!w || !h) return null; const k = Math.min(1, mx / Math.max(w, h)), cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k)); cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); return cv.toDataURL(type, q); } catch (e) { return null; } }
 function netLoad(u, cb) { if (!u) { cb(null); return; } const im = new Image(); im.onload = () => cb(im); im.onerror = () => cb(null); im.src = u; }
 function netSkinSet(f, im) { try { Object.defineProperty(f, 'skinImg', { value: im, writable: true, enumerable: false, configurable: true }); } catch (e) { f.skinImg = im; } }
-function netSend(m) { try { const c = NET.conn; if (c && c.open) c.send(typeof m === 'string' ? m : JSON.stringify(m)); } catch (e) { } }
+function netSend(m, c) { try { const s = typeof m === 'string' ? m : JSON.stringify(m); if (c) { if (c.open) c.send(s); return; } if (NET.role === 'host') { for (const k of NET.slots) if (k.c && k.c.open) k.c.send(s); return; } const cc = NET.conn; if (cc && cc.open) cc.send(s); } catch (e) { } }
 // v85 : messages en chaines JSON brutes (pas de binarypack), gros messages decoupes en morceaux de 12 Ko
-function netBig(o) { const s = JSON.stringify(o), id = ++NET.bid || (NET.bid = 1), n = Math.ceil(s.length / 12000); for (let i = 0; i < n; i++) netSend({ t: 'ch', id, i, n, d: s.substr(i * 12000, 12000) }); }
+function netBig(o, c) { const s = JSON.stringify(o), id = ++NET.bid || (NET.bid = 1), n = Math.ceil(s.length / 12000); for (let i = 0; i < n; i++) netSend({ t: 'ch', id, i, n, d: s.substr(i * 12000, 12000) }, c); }
 NET.bid = 0; NET.chs = {}; NET.pq = []; NET.plog = []; NET.msig = null; NET.stk = ''; 
-function netChunk(m) { const a = NET.chs[m.id] || (NET.chs[m.id] = { n: m.n, p: [], c: 0 }); if (a.p[m.i] === undefined) { a.p[m.i] = m.d; a.c++; } if (a.c === a.n) { delete NET.chs[m.id]; try { netData(JSON.parse(a.p.join(''))); } catch (e) { } } }
-function netSendSkin() { netBig({ t: 'skin', u: netToURL(R.playerImg, 160, 'image/png') }); }
-function netSendLook() { if (NET.role !== 'host') return; NET.lk = { b: R.bgImg, g: R.groundImg, e: R.enemyImg }; netBig({ t: 'look', ver: VERSION, cfg: { gc: { y: GC.y, b: GC.b, v: GC.v }, bh: BLOOD_HEX, persp: R.persp, classic: R.classic }, gc: R.groundCover ? 1 : 0, b: netToURL(R.bgImg, 800, 'image/jpeg', 0.6), g: netToURL(R.groundImg, 400, 'image/jpeg', 0.6), e: netToURL(R.enemyImg, 160, 'image/png') }); }
+function netChunk(m, s) { const chs = s ? s.chs : NET.chs, a = chs[m.id] || (chs[m.id] = { n: m.n, p: [], c: 0 }); if (a.p[m.i] === undefined) { a.p[m.i] = m.d; a.c++; } if (a.c === a.n) { delete chs[m.id]; try { netData(JSON.parse(a.p.join('')), s); } catch (e) { } } }
+function netSendSkin(c) { netBig({ t: 'skin', u: netToURL(R.playerImg, 160, 'image/png') }, c); }
+function netSendLook(s) { if (NET.role !== 'host') return; if (s) s.lk = { b: R.bgImg, g: R.groundImg, e: R.enemyImg }; netBig({ t: 'look', ver: VERSION, cfg: { gc: { y: GC.y, b: GC.b, v: GC.v }, bh: BLOOD_HEX, persp: R.persp, classic: R.classic }, gc: R.groundCover ? 1 : 0, b: netToURL(R.bgImg, 800, 'image/jpeg', 0.6), g: netToURL(R.groundImg, 400, 'image/jpeg', 0.6), e: netToURL(R.enemyImg, 160, 'image/png') }, s && s.c); }
 function netCode() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let s = ''; for (let i = 0; i < 4; i++) s += A[Math.floor(Math.random() * A.length)]; return s; }
-function netMsg(t) { const e = document.getElementById('netMsg'); if (e) e.textContent = t; const b = document.getElementById('netBtn'); if (b) b.textContent = NET.on ? (NET.role === 'host' ? 'ONLINE: J2 CONNECTE' : 'ONLINE: CONNECTE') : (NET.code && NET.role === 'host' ? (NET.code === 'LOBBY' ? 'ONLINE: EN ATTENTE' : 'ONLINE: CODE ' + NET.code) : 'ONLINE'); }
-function netClose() { try { if (NET.conn) NET.conn.close(); } catch (e) { } try { if (NET.peer) NET.peer.destroy(); } catch (e) { } NET.conn = null; NET.peer = null; NET.on = false; NET.role = null; NET.code = ''; }
-function netLost() {
-  if (!NET.on && !NET.role) return; const was = NET.role; NET.on = false;
-  if (was === 'host') { game.player2 = null; NET.conn = null; NET.hc.clear(); NET.lc.clear(); netMsg('Ton ami est parti. Ta partie continue. Appuie sur CRÉER pour un nouveau code.'); }
-  else { netMsg('Connexion perdue.'); setTimeout(() => location.reload(), 1500); }
+function netMsg(t) { const e = document.getElementById('netMsg'); if (e) e.textContent = t; const b = document.getElementById('netBtn'); if (b) b.textContent = NET.on ? (NET.role === 'host' ? 'ONLINE: ' + (NET.slots.length + 1) + ' JOUEURS' : 'ONLINE: CONNECTE') : (NET.code && NET.role === 'host' ? (NET.code === 'LOBBY' ? 'ONLINE: EN ATTENTE' : 'ONLINE: CODE ' + NET.code) : 'ONLINE'); }
+function netClose() { try { if (NET.conn) NET.conn.close(); } catch (e) { } for (const k of NET.slots) { try { k.c.close(); } catch (e) { } } NET.slots = []; NET.pend = 0; try { if (NET.peer) NET.peer.destroy(); } catch (e) { } NET.conn = null; NET.peer = null; NET.on = false; NET.role = null; NET.code = ''; }
+function netLost(slot) {
+  if (!NET.on && !NET.role) return; const was = NET.role;
+  if (was === 'host') {
+    const i = NET.slots.indexOf(slot); if (i < 0) return; NET.slots.splice(i, 1);
+    game.player2 = NET.slots[0] ? NET.slots[0].p : null; NET.conn = NET.slots[0] ? NET.slots[0].c : null;
+    if (!NET.slots.length) { NET.on = false; netMsg('Ton ami est parti. Ta partie continue: les joueurs qui appuient sur REJOINDRE UNE PARTIE te rejoignent.'); }
+    else netMsg('Un joueur est parti. ' + (NET.slots.length + 1) + ' joueurs restent.');
+  }
+  else { NET.on = false; netMsg('Connexion perdue.'); setTimeout(() => location.reload(), 1500); }
+}
+// v106 : hote multi-invites. Chaque invite = un "slot" (connexion, joueur, touches, caches de synchro, files d'evenements).
+function netSlot(c) { return { c, p: null, rin: {}, pooQ: [], g2: 1, g3: 1, lc: new Map(), hc: new Map(), lst: '', lk: null, pq: [], sfxq: [], lkt: 0, skin: null, peerBuf: null, peerOff: false, peerCH: null, peerCJ: null, msig: null, hsig: null, csig: null, vsig: null, chs: {} }; }
+function netAccept(c) {
+  const full = () => { c.on('open', () => { try { c.send(JSON.stringify({ t: 'full' })); } catch (e) { } setTimeout(() => { try { c.close(); } catch (e) { } }, 400); }); };
+  if (NET.slots.length + NET.pend >= NET_MAX) { full(); return; }
+  NET.pend++; let counted = true, started = false; const un = () => { if (counted) { counted = false; NET.pend--; } }; setTimeout(un, 20000);
+  const s = netSlot(c);
+  c.on('open', () => { un(); if (NET.slots.length >= NET_MAX) { try { c.send(JSON.stringify({ t: 'full' })); } catch (e) { } setTimeout(() => { try { c.close(); } catch (e) { } }, 400); return; } started = true; netStartHost(s); });
+  c.on('data', m => netData(m, s)); c.on('close', () => { un(); if (started) netLost(s); }); c.on('error', () => { un(); if (started) netLost(s); });
 }
 function netHost() {
   netClose(); netMsg('Connexion au serveur...');
@@ -2007,13 +2023,14 @@ function netHost() {
     const code = netCode(), p = new Peer('catharsis-' + code); NET.peer = p;
     p.on('open', () => { NET.code = code; NET.role = 'host'; netMsg('Code : ' + code + '\nDis-le à ton ami : il appuie sur REJOINDRE et tape ce code. Reste sur cette page.'); });
     p.on('error', e => { if (e.type === 'unavailable-id') { try { p.destroy(); } catch (_) { } tryId(); } else netMsg('Erreur réseau (' + e.type + '). Vérifie la connexion et réessaie.'); });
-    p.on('connection', c => { if (NET.conn) { c.on('open', () => { try { c.send(JSON.stringify({ t: 'full' })); } catch (e) { } setTimeout(() => { try { c.close(); } catch (e) { } }, 400); }); return; } NET.conn = c; c.on('open', () => netStartHost(c)); c.on('data', netData); c.on('close', netLost); c.on('error', netLost); });
+    p.on('connection', netAccept);
   };
   tryId();
 }
-function netStartHost(c) {
-  NET.hc.clear(); NET.lc.clear(); NET.on = true; NET.role = 'host'; NET.rin = {}; NET.pooQ = []; NET.sfxq = []; NET.lsp = ''; NET.lst = ''; NET.g2 = 1; NET.g3 = 1; title = false;
-  const p1 = game.player, p2 = new Fighter(p1.x + 110, Math.min(VIEW_H - 10, p1.y + 25), C.PLAYER_HP, false); p2.nid = ++NET.nid; p2.facing = -1; if (NET.skin) netSkinSet(p2, NET.skin); game.player2 = p2; NET.lk = null; setTimeout(() => { netSendSkin(); netSendLook(); }, 400); netMsg('Ton ami est connecté ! Bon jeu.'); setTimeout(netHide, 900);
+function netStartHost(s) {
+  const idx = NET.slots.length; NET.slots.push(s); NET.conn = NET.slots[0].c; NET.on = true; NET.role = 'host'; NET.lsp = ''; NET.lst = ''; title = false;
+  const p1 = game.player, p2 = new Fighter(p1.x + 110 + 70 * idx, Math.min(VIEW_H - 10, p1.y + 25 - 20 * idx), C.PLAYER_HP, false); p2.nid = ++NET.nid; p2.facing = -1; s.p = p2; game.player2 = NET.slots[0].p;
+  setTimeout(() => { netSendSkin(s.c); netSendLook(s); }, 400); netMsg(idx ? 'Joueur ' + (idx + 2) + ' connecté ! ' + (idx + 2) + ' joueurs.' : 'Ton ami est connecté ! Bon jeu.'); setTimeout(netHide, 900);
 }
 function netJoin(code) {
   code = (code || '').toUpperCase().replace(/[^A-Z]/g, ''); if (code.length !== 4) { netMsg('Tape les 4 lettres du code.'); return; }
@@ -2041,61 +2058,65 @@ function netAuto(i, tries) {
     if (e.type === 'unavailable-id') { try { p.destroy(); } catch (_) { } netJoinId(id, why => { if (why === 'gone' && tries < 2) netAuto(i, tries + 1); else if (i < 3) netAuto(i + 1, 0); else netMsg('Aucune partie libre pour le moment (' + why + ').\nRéessaie dans un instant.'); }, true); }
     else netMsg('Erreur réseau (' + e.type + '). Vérifie la connexion et réessaie.');
   });
-  p.on('connection', c => { if (NET.conn) { c.on('open', () => { try { c.send(JSON.stringify({ t: 'full' })); } catch (e) { } setTimeout(() => { try { c.close(); } catch (e) { } }, 400); }); return; } NET.conn = c; c.on('open', () => netStartHost(c)); c.on('data', netData); c.on('close', netLost); c.on('error', netLost); });
+  p.on('connection', netAccept);
 }
-function netData(m) {
+function netData(m, s) {
   if (typeof m === 'string') { try { m = JSON.parse(m); } catch (e) { return; } }
-  if (!m) return; if (m.t === 'ch') { netChunk(m); return; }
+  if (!m) return; if (m.t === 'ch') { netChunk(m, s); return; }
   if (m.t === 'full') { if (NET.fullCb) NET.fullCb(); return; }
   if (m.t === 'ver') { netVer(m.v); return; }
-  if (m.t === 'hello') { if (NET.role === 'host') { netVer(m.v); netSend({ t: 'ver', v: VERSION }); NET.lk = null; NET.msig = null; NET.hsig = null; NET.csig = null; NET.vsig = null; netSendSkin(); netSendLook(); netSendPaintLog(); } return; }
+  if (m.t === 'hello') { if (NET.role === 'host' && s) { netVer(m.v); netSend({ t: 'ver', v: VERSION }, s.c); s.lk = null; s.msig = null; s.hsig = null; s.csig = null; s.vsig = null; netSendSkin(s.c); netSendLook(s); netSendPaintLog(s.c); } return; }
   if (m.t === 'pt') { if (NET.role === 'guest') netPaintApply(m.e); return; }
-  if (m.t === 'cs') { if (NET.role !== 'cx') netCustApply(m); return; }
+  if (m.t === 'cs') { netCustApply(m, s); return; }
   if (m.t === 'vid') { if (NET.role === 'guest') { try { setVideo(m.id || null); if (m.id) toast('ONLINE: vidéo de fond de l\'ami'); } catch (e) { } } return; }
-  if (m.t === 'hs') { netHitApply(m); return; }
+  if (m.t === 'hs') { netHitApply(m, s); return; }
   if (m.t === 'rst') { if (NET.role === 'guest') { BAKE.c = {}; BAKE.w = {}; } return; }
   if (m.t === 'mus') { if (NET.role === 'guest') netMusicApply(m); return; }
-  if (m.t === 'skin') { netLoad(m.u, im => { NET.skin = im; if (NET.role === 'host' && game.player2) netSkinSet(game.player2, im); }); return; }
+  if (m.t === 'skin') { netLoad(m.u, im => { if (NET.role === 'host' && s) { s.skin = im; if (s.p) netSkinSet(s.p, im); } else NET.skin = im; }); return; }
   if (m.t === 'look') { if (NET.role === 'guest') { NET.gotLook = true; toast('ONLINE: décor de l\'ami reçu'); netVer(m.ver); if (m.cfg) { try { Object.assign(GC, m.cfg.gc); setBloodColor(m.cfg.bh); R.persp = m.cfg.persp; R.classic = m.cfg.classic; } catch (e) { } } R.groundCover = !!m.gc; netLoad(m.b, im => { R.bgImg = im; }); netLoad(m.g, im => { R.groundImg = im; }); netLoad(m.e, im => { R.enemyImg = im; }); } return; }
-  if (NET.role === 'host') { if (m.t === 'in') NET.rin = m; else if (m.t === 'poo') { if (NET.pooQ.length < 6) NET.pooQ.push(m.pw || 1); } }
+  if (NET.role === 'host') { if (!s) return; if (m.t === 'in') s.rin = m; else if (m.t === 'poo') { if (s.pooQ.length < 6) s.pooQ.push(m.pw || 1); } }
   else if (m.t === 's') netGuestApply(game, m);
 }
 // ---- hote : simulation du joueur 2 ----
-function nser(f) {
+function nser(f, st) {
   if (!f.nid) f.nid = ++NET.nid; const L = {}, H = {};
   for (const k in f) { const v = f[k], t = typeof v; if (t === 'function' || v === undefined) continue; if (t === 'number') L[k] = (k === 'x' || k === 'y') ? Math.round(v) : Math.round(v * 10) / 10; else if (t === 'boolean' || v === null || (t === 'string' && v.length < 400)) L[k] = v; else if (k === 'say') L[k] = v; else if (t === 'object') { const tag = Object.prototype.toString.call(v); if (tag === '[object Array]') H[k] = v.length > 80 ? v.slice(-80) : v; else if (tag === '[object Object]') H[k] = v; } }
-  let out = null; { const prev = NET.lc.get(f.nid); if (!prev) { NET.lc.set(f.nid, L); out = { n: f.nid, L }; } else { let D = null; for (const k in L) if (prev[k] !== L[k]) { (D = D || {})[k] = L[k]; } if (D) { NET.lc.set(f.nid, L); out = { n: f.nid, L: D }; } } }
-  { let pm = NET.hc.get(f.nid); if (!pm) { pm = {}; NET.hc.set(f.nid, pm); } let D = null; for (const k in H) { if (k[0] === 'l' && k[1] === 'p') continue; let js; try { js = JSON.stringify(H[k], (kk, v) => typeof v === 'number' ? Math.round(v * 10) / 10 : v); } catch (e) { continue; } if (k === 'spots' && Array.isArray(H[k])) { const a = H[k], sg = a.length ? a[0].born + ':' + a[0].dx : '', old = pm['spots#']; if (old && a.length > old.n && old.sg === sg) { const add = JSON.stringify(a.slice(old.n), (kk, v) => typeof v === 'number' ? Math.round(v * 10) / 10 : v); pm['spots#'] = { n: a.length, sg }; pm[k] = js; (D = D || []).push('"spots+":' + add); continue; } pm['spots#'] = { n: a.length, sg }; }
+  let out = null; { const prev = st.lc.get(f.nid); if (!prev) { st.lc.set(f.nid, L); out = { n: f.nid, L }; } else { let D = null; for (const k in L) if (prev[k] !== L[k]) { (D = D || {})[k] = L[k]; } if (D) { st.lc.set(f.nid, L); out = { n: f.nid, L: D }; } } }
+  { let pm = st.hc.get(f.nid); if (!pm) { pm = {}; st.hc.set(f.nid, pm); } let D = null; for (const k in H) { if (k[0] === 'l' && k[1] === 'p') continue; let js; try { js = JSON.stringify(H[k], (kk, v) => typeof v === 'number' ? Math.round(v * 10) / 10 : v); } catch (e) { continue; } if (k === 'spots' && Array.isArray(H[k])) { const a = H[k], sg = a.length ? a[0].born + ':' + a[0].dx : '', old = pm['spots#']; if (old && a.length > old.n && old.sg === sg) { const add = JSON.stringify(a.slice(old.n), (kk, v) => typeof v === 'number' ? Math.round(v * 10) / 10 : v); pm['spots#'] = { n: a.length, sg }; pm[k] = js; (D = D || []).push('"spots+":' + add); continue; } pm['spots#'] = { n: a.length, sg }; }
       if (pm[k] !== js) { pm[k] = js; (D = D || []).push('"' + k + '":' + js); } } if (D) { out = out || { n: f.nid }; out.H = '{' + D.join(',') + '}'; } }
   return out;
 }
-function netRunP2(g, dt, upP) {
-  const p2 = g.player2, r = NET.rin || {};
+function netRunP2(g, dt, upP, s) {
+  const p2 = s.p, r = s.rin || {}; NET.peerBuf = s.peerBuf; NET.peerOff = s.peerOff; NET.peerCH = s.peerCH; NET.peerCJ = s.peerCJ;
   if (p2.dead()) { p2.respT = (p2.respT || 5) - dt; if (p2.respT <= 0) { p2.hp = C.PLAYER_HP; p2.respT = 0; p2.hurtTimer = 1.5; p2.x = g.player.x - 40; p2.y = g.player.y; p2.z = 0; p2.vz = 0; } return; }
   const S = {}; for (const k of ['player', 'left', 'right', 'up', 'down', 'jump', 'attack', 'jumps', 'bonusUsed', 'jumpHeld', 'attackHeld', 'weapon', 'dura', 'shotT', 'flash']) S[k] = g[k];
   g.player = p2; g.left = !!r.l; g.right = !!r.r; g.up = !!r.u; g.down = !!r.d; g.jump = !!r.j; g.attack = !!r.a; g.jumps = p2.jumps || 0; g.bonusUsed = !!p2.bonusUsed; g.jumpHeld = !!p2.jumpHeld; g.attackHeld = !!p2.attackHeld; g.weapon = null; g.dura = 0; g.shotT = 1;
   NET.hitCtx = 'peer';
   try {
     upP.call(g, dt);
-    if (r.pee && NET.g2 > 0) { NET.g2 = Math.max(0, NET.g2 - dt * 0.1); for (let i = 0; i < 2; i++) gooShoot(g, 'y', true, 1); } else NET.g2 = Math.min(1, NET.g2 + dt * 0.05);
-    NET.g3 = Math.min(1, NET.g3 + dt * 0.03); while (NET.pooQ.length) { const pw = NET.pooQ.shift(); if (NET.g3 >= 0.1) { NET.g3 -= 0.1; gooShoot(g, 'b', false, pw); } }
+    if (r.pee && s.g2 > 0) { s.g2 = Math.max(0, s.g2 - dt * 0.1); for (let i = 0; i < 2; i++) gooShoot(g, 'y', true, 1); } else s.g2 = Math.min(1, s.g2 + dt * 0.05);
+    s.g3 = Math.min(1, s.g3 + dt * 0.03); while (s.pooQ.length) { const pw = s.pooQ.shift(); if (s.g3 >= 0.1) { s.g3 -= 0.1; gooShoot(g, 'b', false, pw); } }
   } finally { NET.hitCtx = null; p2.jumps = g.jumps; p2.bonusUsed = g.bonusUsed; p2.jumpHeld = g.jumpHeld; p2.attackHeld = g.attackHeld; for (const k in S) g[k] = S[k]; }
 }
 function netHostTick(g, dt) {
-  if (!NET.on || NET.role !== 'host' || !NET.conn || !NET.conn.open || !g.player2) return;
-  NET.acc += dt; if (NET.acc < 0.05) return; NET.acc = 0; const x = g.player.x;
-  NET.lkt = (NET.lkt || 0) + 1; if (NET.lkt % 12 === 0 && NET.lk && (NET.lk.b !== R.bgImg || NET.lk.g !== R.groundImg || NET.lk.e !== R.enemyImg)) netSendLook(); else if (!NET.lk) netSendLook();
-  try { const dc = NET.conn.dataChannel; if (dc && dc.bufferedAmount > 60000) return; } catch (e) { }
-  const x2 = g.player2.x, nr = e => Math.abs(e.x - x) < 700 || Math.abs(e.x - x2) < 700, en = g.enemies.filter(nr), co = g.corpses.filter(nr).slice(-25), ents = [], push = f => { const o = nser(f); if (o) ents.push(o); };
-  push(g.player); push(g.player2); en.forEach(push); co.forEach(push);
-  const rd = v => typeof v === 'number' ? Math.round(v * 10) / 10 : v;
-  const m = { t: 's', e: ents, p1: g.player.nid, p2: g.player2.nid, en: en.map(f => f.nid), co: co.map(f => f.nid), sc: g.score, k: g.kills, wv: g.wave, tk: g.tokens, gg: [NET.g2, NET.g3], clk: performance.now() / 1000, sx: NET.sfxq.splice(0, 12) };
-  { const sl = g.stains || [], sg = sl.length + ':' + (sl.length ? (sl[sl.length - 1].x | 0) + ',' + (sl[sl.length - 1].t | 0) : ''); if (sg !== NET.lst) { NET.lst = sg; m.st = JSON.stringify(sl.slice(-100), (k, v) => rd(v)); } }
-  if (NET.pq.length) { m.pe = NET.pq.splice(0, 80); }
-  m.go = (g.goo || []).map(o => ({ x: rd(o.x), y: rd(o.y), z: rd(o.z), type: o.type, jet: o.jet, sz: o.sz }));
-  m.vo = (g.vom || []).map(o => ({ x: rd(o.x), y: rd(o.y), z: rd(o.z), vx: 0, vz: 0, c: o.c }));
-  m.vp = JSON.stringify((g.vpud || []).map(o => ({ x: rd(o.x), y: rd(o.y), r: rd(o.r), t: o.t })));
-  try { NET.conn.send(JSON.stringify(m)); } catch (e) { }
+  if (!NET.on || NET.role !== 'host' || !NET.slots.length) return;
+  const ns = NET.slots.length; NET.acc += dt; if (NET.acc < (ns > 1 ? 0.066 : 0.05)) return; NET.acc = 0;
+  const players = [g.player].concat(NET.slots.map(s => s.p)), rd = v => typeof v === 'number' ? Math.round(v * 10) / 10 : v;
+  const nr = e => players.some(p => Math.abs(e.x - p.x) < 700), en = g.enemies.filter(nr), co = g.corpses.filter(nr).slice(-25);
+  const sl = g.stains || [], sg = sl.length + ':' + (sl.length ? (sl[sl.length - 1].x | 0) + ',' + (sl[sl.length - 1].t | 0) : ''); let stJ = null;
+  const go = (g.goo || []).map(o => ({ x: rd(o.x), y: rd(o.y), z: rd(o.z), type: o.type, jet: o.jet, sz: o.sz })), vo = (g.vom || []).map(o => ({ x: rd(o.x), y: rd(o.y), z: rd(o.z), vx: 0, vz: 0, c: o.c })), vp = JSON.stringify((g.vpud || []).map(o => ({ x: rd(o.x), y: rd(o.y), r: rd(o.r), t: o.t })));
+  for (let si = 0; si < NET.slots.length; si++) {
+    const s = NET.slots[si]; if (!s.c || !s.c.open || !s.p) continue;
+    s.lkt++; if (s.lkt % 12 === 0 && s.lk && (s.lk.b !== R.bgImg || s.lk.g !== R.groundImg || s.lk.e !== R.enemyImg)) netSendLook(s); else if (!s.lk) netSendLook(s);
+    try { const dc = s.c.dataChannel; if (dc && dc.bufferedAmount > 60000) continue; } catch (e) { }
+    const ents = [], push = f => { const o = nser(f, s); if (o) ents.push(o); };
+    players.forEach(push); en.forEach(push); co.forEach(push);
+    const m = { t: 's', e: ents, p1: g.player.nid, p2: s.p.nid, ps: NET.slots.filter(k => k !== s && k.p).map(k => [k.p.nid, 'J' + (NET.slots.indexOf(k) + 2)]), en: en.map(f => f.nid), co: co.map(f => f.nid), sc: g.score, k: g.kills, wv: g.wave, tk: g.tokens, gg: [s.g2, s.g3], clk: performance.now() / 1000, sx: s.sfxq.splice(0, 12) };
+    if (sg !== s.lst) { s.lst = sg; if (stJ === null) stJ = JSON.stringify(sl.slice(-100), (k, v) => rd(v)); m.st = stJ; }
+    if (s.pq.length) { m.pe = s.pq.splice(0, 80); }
+    m.go = go; m.vo = vo; m.vp = vp;
+    try { s.c.send(JSON.stringify(m)); } catch (e) { }
+  }
   netMusicTick(g); netHitTick();
 }
 // ---- invite : applique l'etat recu, envoie les touches ----
@@ -2107,12 +2128,13 @@ function netGuestApply(g, m) {
     if (o.H) { const H = JSON.parse(o.H); const fx = a => { for (const s of a) { if (s.t !== undefined) s.t += off; if (s.born !== undefined) s.born += off; } }; if (H.spots) fx(H.spots); if (H['spots+']) { fx(H['spots+']); H.spots = (f.spots || []).concat(H['spots+']); delete H['spots+']; } Object.assign(f, H); }
   }
   const me = NET.map.get(m.p2), host = NET.map.get(m.p1); if (me) g.player = me; if (host) { g.player2 = host; if (NET.skin) netSkinSet(host, NET.skin); }
+  g.others = (m.ps || []).map(([n, lb]) => { const f = NET.map.get(n); if (f) f.netLabel = lb; return f; }).filter(Boolean);
   if (!g.bottles) g.bottles = []; if (!g.foods) g.foods = [];
   g.enemies = m.en.map(n => NET.map.get(n)).filter(Boolean); g.corpses = m.co.map(n => NET.map.get(n)).filter(Boolean);
   g.score = m.sc; g.kills = m.k; g.wave = m.wv; g.tokens = m.tk; GOO.gauge = m.gg[0]; GOO.poo = m.gg[1];
   if (m.pe) netPaintApply(m.pe); if (m.st) { g.stains = JSON.parse(m.st); for (const s of g.stains) if (s.t !== undefined) s.t += off; }
   g.goo = m.go; g.vom = m.vo; g.vpud = JSON.parse(m.vp).map(p => (p.t += off, p));
-  if (NET.map.size > 300) { const keep = new Set([m.p1, m.p2, ...m.en, ...m.co]); for (const k of NET.map.keys()) if (!keep.has(k)) NET.map.delete(k); }
+  if (NET.map.size > 300) { const keep = new Set([m.p1, m.p2, ...(m.ps || []).map(x => x[0]), ...m.en, ...m.co]); for (const k of NET.map.keys()) if (!keep.has(k)) NET.map.delete(k); }
   for (const [k, a, o] of (m.sx || [])) { try { NET.hitCtx = o === 'p1' ? 'peer' : null; if (k === '@goo') gooSnd(a[0]); else if (SFX[k]) SFX[k](...a); } catch (e) { } finally { NET.hitCtx = null; } }
 }
 function netGuestFrame(g, dt) {
@@ -2124,16 +2146,19 @@ function netGuestFrame(g, dt) {
 }
 // ---- v85 : peinture par evenements, musique ----
 NET.pals = new Map(); NET.gp = {};
-function netPal(p) { const k = JSON.stringify(p); let id = NET.pals.get(k); if (id === undefined) { id = NET.pals.size; NET.pals.set(k, id); if (NET.on && NET.role === 'host') NET.pq.push(['d', id, p]); } return id; }
+function netPal(p) { const k = JSON.stringify(p); let id = NET.pals.get(k); if (id === undefined) { id = NET.pals.size; NET.pals.set(k, id); if (NET.on && NET.role === 'host') for (const s of NET.slots) s.pq.push(['d', id, p]); } return id; }
 function netPaintApply(ev) { for (const e of ev) { try { if (e[0] === 'd') NET.gp[e[1]] = e[2]; else if (e[0] === 's') bakeSplat({ x: e[1], y: e[2], r: e[3], seed: e[4], p: NET.gp[e[5]] }); else if (e[0] === 'w') { const o = e[1]; o.p = NET.gp[o.p]; bakeWall(o); } else if (e[0] === 'p') bakePrint({ x: e[1], y: e[2], a: e[3], col: e[4], prev: e[5] === undefined ? null : { x: e[5], y: e[6], prev: e[7] === undefined ? null : { x: e[7], y: e[8] } } }); } catch (x) { } } }
-function netPaintLogPush(e) { if (NET.role === 'guest') return; NET.plog.push(e); if (NET.plog.length > 1600) NET.plog.splice(0, 200); if (NET.on && NET.role === 'host' && NET.pq.length < 600) NET.pq.push(e); }
-function netSendPaintLog() { const dd = []; for (const [k, id] of NET.pals) dd.push(['d', id, JSON.parse(k)]); netSend({ t: 'pt', e: dd }); for (let i = 0; i < NET.plog.length; i += 60) netSend({ t: 'pt', e: NET.plog.slice(i, i + 60) }); }
+function netPaintLogPush(e) { if (NET.role === 'guest') return; NET.plog.push(e); if (NET.plog.length > 1600) NET.plog.splice(0, 200); if (NET.on && NET.role === 'host') for (const s of NET.slots) if (s.pq.length < 600) s.pq.push(e); }
+function netSendPaintLog(c) { const dd = []; for (const [k, id] of NET.pals) dd.push(['d', id, JSON.parse(k)]); netSend({ t: 'pt', e: dd }, c); for (let i = 0; i < NET.plog.length; i += 60) netSend({ t: 'pt', e: NET.plog.slice(i, i + 60) }, c); }
 function netMusicSig() { if (musicFrame) { const m = /embed\/([A-Za-z0-9_-]{11})/.exec(musicFrame.src || ''); return m ? 'y:' + m[1] : ''; } return musicEl.src ? 'f:' + musicEl.src : ''; }
 function netMusicTick(g) {
-  NET.mt = (NET.mt || 0) + 1; if (NET.mt % 20) return; const sig = netMusicSig(); if (sig === NET.msig) return; NET.msig = sig;
-  if (!sig) { netSend({ t: 'mus', k: 'off' }); return; }
-  if (sig[0] === 'y') { netSend({ t: 'mus', k: 'yt', id: sig.slice(2), v: Snd.musicVol }); return; }
-  fetch(musicEl.src).then(r => r.blob()).then(b => { if (b.size > 6e6) { toast('Musique trop grande pour être envoyée (6 Mo max)'); return; } const fr = new FileReader(); fr.onload = () => { if (NET.msig === sig) netBig({ t: 'mus', k: 'f', v: Snd.musicVol, d: fr.result }); }; fr.readAsDataURL(b); }).catch(() => { });
+  NET.mt = (NET.mt || 0) + 1; if (NET.mt % 20) return; const sig = netMusicSig();
+  for (const s of NET.slots) {
+    if (sig === s.msig) continue; s.msig = sig;
+    if (!sig) { netSend({ t: 'mus', k: 'off' }, s.c); continue; }
+    if (sig[0] === 'y') { netSend({ t: 'mus', k: 'yt', id: sig.slice(2), v: Snd.musicVol }, s.c); continue; }
+    fetch(musicEl.src).then(r => r.blob()).then(b => { if (b.size > 6e6) { toast('Musique trop grande pour être envoyée (6 Mo max)'); return; } const fr = new FileReader(); fr.onload = () => { if (s.msig === sig) netBig({ t: 'mus', k: 'f', v: Snd.musicVol, d: fr.result }, s.c); }; fr.readAsDataURL(b); }).catch(() => { });
+  }
 }
 function netMusicApply(m) {
   try {
@@ -2147,35 +2172,48 @@ function netVer(v) { if (v && v !== VERSION) toast('ONLINE: versions différente
 function netHelloWatch(n) { setTimeout(() => { if (NET.role !== 'guest' || !NET.on || NET.gotLook) return; if (n >= 4) { toast('ONLINE: décor de l\'ami non reçu. Vérifie que vous avez la même version.'); return; } toast('ONLINE: décor non reçu, nouvelle demande (' + n + ')'); netSend({ t: 'hello', v: VERSION }); netHelloWatch(n + 1); }, 6000); }
 function netVidSig() { const f = document.querySelector('#vid iframe'); if (!f) return ''; const m = /embed\/([A-Za-z0-9_-]{11})/.exec(f.src || ''); return m ? m[1] : ''; }
 function netCustSig() { return ['hit', 'jump', 'my'].map(k => RAWC[k] ? RAWC[k].length : 0).join(','); }
-function netSendCust() { const m = { t: 'cs', hit: RAWC.hit || null, jump: RAWC.jump || null, my: RAWC.my || null }; const L = (m.hit || '').length + (m.jump || '').length + (m.my || '').length; if (L > 2600000) { toast('ONLINE: sons trop gros pour être envoyés'); return; } netBig(m); }
-async function netCustApply(m) { NET.peerCH = NET.peerCJ = null; try { sndInit(); if (m.hit) NET.peerCH = await Snd.ctx.decodeAudioData(Uint8Array.from(atob(m.hit), c => c.charCodeAt(0)).buffer); if (m.jump) NET.peerCJ = await Snd.ctx.decodeAudioData(Uint8Array.from(atob(m.jump), c => c.charCodeAt(0)).buffer); if (m.my) NET.peerBuf = await Snd.ctx.decodeAudioData(Uint8Array.from(atob(m.my), c => c.charCodeAt(0)).buffer); if (m.hit || m.jump || m.my) toast('ONLINE: sons de l\'ami reçus'); } catch (e) { toast('ONLINE: sons de l\'ami illisibles'); } }
+function netSendCust(c) { const m = { t: 'cs', hit: RAWC.hit || null, jump: RAWC.jump || null, my: RAWC.my || null }; const L = (m.hit || '').length + (m.jump || '').length + (m.my || '').length; if (L > 2600000) { toast('ONLINE: sons trop gros pour être envoyés'); return; } netBig(m, c); }
+async function netCustApply(m, s) { const T = s || NET; T.peerCH = T.peerCJ = null; try { sndInit(); if (m.hit) T.peerCH = await Snd.ctx.decodeAudioData(Uint8Array.from(atob(m.hit), c => c.charCodeAt(0)).buffer); if (m.jump) T.peerCJ = await Snd.ctx.decodeAudioData(Uint8Array.from(atob(m.jump), c => c.charCodeAt(0)).buffer); if (m.my) T.peerBuf = await Snd.ctx.decodeAudioData(Uint8Array.from(atob(m.my), c => c.charCodeAt(0)).buffer); if (m.hit || m.jump || m.my) toast('ONLINE: sons de l\'ami reçus'); } catch (e) { toast('ONLINE: sons de l\'ami illisibles'); } }
 function netHitSig() { return (store.get('hitOff', false) ? 'x' : store.get('hitSel', 0)) + ''; }
-function netSendHit() { const off = !!store.get('hitOff', false), sel = store.get('hitSel', 0), m = { t: 'hs', off, sel }; if (!off && sel >= 11) { const it = sbUserList()[sel - 11]; if (it && it.b64.length < 2100000) { m.b64 = it.b64; netBig(m); return; } m.sel = 0; } netSend(m); }
-function netHitTick() { NET.ht = (NET.ht || 0) + 1; if (NET.ht % 30) return; const sg = netHitSig(); if (sg !== NET.hsig) { NET.hsig = sg; if (NET.hsg0 !== undefined && NET.hsg0 !== sg) RAWC.my = null; NET.hsg0 = sg; netSendHit(); } const cg = netCustSig(); if (cg !== NET.csig) { NET.csig = cg; netSendCust(); } if (NET.role === 'host') { const vs = netVidSig(); if (vs !== NET.vsig) { NET.vsig = vs; netSend({ t: 'vid', id: vs }); } } }
-async function netHitApply(m) { NET.peerOff = !!m.off; NET.peerBuf = null; if (m.off) return; try { sndInit(); if (m.b64) { const bin = atob(m.b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); NET.peerBuf = await Snd.ctx.decodeAudioData(u.buffer); } else if (m.sel < 11) NET.peerBuf = await sbBuffer(m.sel); } catch (e) { } }
+function netSendHit(c) { const off = !!store.get('hitOff', false), sel = store.get('hitSel', 0), m = { t: 'hs', off, sel }; if (!off && sel >= 11) { const it = sbUserList()[sel - 11]; if (it && it.b64.length < 2100000) { m.b64 = it.b64; netBig(m, c); return; } m.sel = 0; } netSend(m, c); }
+function netHitTick() {
+  NET.ht = (NET.ht || 0) + 1; if (NET.ht % 30) return; const sg = netHitSig();
+  if (NET.hsg0 !== sg) { if (NET.hsg0 !== undefined) RAWC.my = null; NET.hsg0 = sg; }
+  const cg = netCustSig(), vs = NET.role === 'host' ? netVidSig() : '';
+  for (const t of (NET.role === 'host' ? NET.slots : [NET])) {
+    const c = t === NET ? undefined : t.c;
+    if (sg !== t.hsig) { t.hsig = sg; netSendHit(c); }
+    if (cg !== t.csig) { t.csig = cg; netSendCust(c); }
+    if (NET.role === 'host' && vs !== t.vsig) { t.vsig = vs; netSend({ t: 'vid', id: vs }, c); }
+  }
+}
+async function netHitApply(m, s) { const T = s || NET; T.peerOff = !!m.off; T.peerBuf = null; if (m.off) return; try { sndInit(); if (m.b64) { const bin = atob(m.b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); T.peerBuf = await Snd.ctx.decodeAudioData(u.buffer); } else if (m.sel < 11) T.peerBuf = await sbBuffer(m.sel); } catch (e) { } }
 { const pmh = playMyHit, sg = store.get.bind(store);
   playMyHit = function () { if (NET.hitCtx === 'peer') { if (!NET.peerBuf || NET.peerOff) return; const ob = myHitBuf; myHitBuf = NET.peerBuf; try { pmh(); } finally { myHitBuf = ob; } } else pmh(); }; playMyHit.last = 0; playMyHit.combo = 0;
   store.get = function (k, d) { if (NET.hitCtx === 'peer' && k === 'hitOff') return !!NET.peerOff; return sg(k, d); }; }
 // ---- branchements ----
 (function () {
   const upP = Game.prototype.updatePlayer, upE = Game.prototype.updateEnemy, upd = Game.prototype.update;
-  Game.prototype.updatePlayer = function (dt) { upP.call(this, dt); if (NET.on && NET.role === 'host' && this.player2) netRunP2(this, dt, upP); };
+  Game.prototype.updatePlayer = function (dt) { upP.call(this, dt); if (NET.on && NET.role === 'host') for (const s of NET.slots) if (s.p) netRunP2(this, dt, upP, s); };
   Game.prototype.updateEnemy = function (e, dt) {
-    const p2 = this.player2;
-    if (NET.on && NET.role === 'host' && p2 && !p2.dead()) { const p1 = this.player, d1 = Math.abs(p1.x - e.x) + 2 * Math.abs(p1.y - e.y), d2 = Math.abs(p2.x - e.x) + 2 * Math.abs(p2.y - e.y); if (p1.dead() || d2 < d1) { this.player = p2; try { return upE.call(this, e, dt); } finally { this.player = p1; } } }
+    if (NET.on && NET.role === 'host' && NET.slots.length) {
+      const p1 = this.player, dist = p => Math.abs(p.x - e.x) + 2 * Math.abs(p.y - e.y); let best = p1, bd = p1.dead() ? 1e12 : dist(p1);
+      for (const s of NET.slots) { const p = s.p; if (!p || p.dead()) continue; const d = dist(p); if (d < bd || (best.dead() && !p.dead())) { best = p; bd = d; } }
+      if (best !== p1 && !best.dead()) { this.player = best; try { return upE.call(this, e, dt); } finally { this.player = p1; } }
+    }
     return upE.call(this, e, dt);
   };
   Game.prototype.update = function (dt) { if (NET.on && NET.role === 'guest') { netGuestFrame(this, dt); return; } upd.call(this, dt); netHostTick(this, dt); };
-  for (const k of Object.keys(SFX)) if (typeof SFX[k] === 'function') { const o = SFX[k]; SFX[k] = function (...a) { if (NET.on && NET.role === 'host' && NET.sfxq.length < 14) NET.sfxq.push([k, a.map(v => typeof v === 'number' || typeof v === 'boolean' ? v : null), NET.hitCtx === 'peer' ? 'p2' : 'p1']); return o.apply(this, a); }; }
-  const gs = gooSnd; gooSnd = function (kind) { if (NET.on && NET.role === 'host' && NET.sfxq.length < 14) NET.sfxq.push(['@goo', [kind]]); return gs(kind); };
+  for (const k of Object.keys(SFX)) if (typeof SFX[k] === 'function') { const o = SFX[k]; SFX[k] = function (...a) { if (NET.on && NET.role === 'host') { const ev = [k, a.map(v => typeof v === 'number' || typeof v === 'boolean' ? v : null), NET.hitCtx === 'peer' ? 'p2' : 'p1']; for (const s of NET.slots) if (s.sfxq.length < 14) s.sfxq.push(ev); } return o.apply(this, a); }; }
+  const gs = gooSnd; gooSnd = function (kind) { if (NET.on && NET.role === 'host') for (const s of NET.slots) if (s.sfxq.length < 14) s.sfxq.push(['@goo', [kind]]); return gs(kind); };
   const sh = gooShoot; gooShoot = function (g, type, jet, pw) { if (NET.on && NET.role === 'guest') { if (!jet) NET.out.push({ t: 'poo', pw }); return; } return sh(g, type, jet, pw); };
   { const bs = bakeSplat, bw = bakeWall, bp = bakePrint, rs = Game.prototype.reset;
     bakeSplat = function (s) { bs(s); netPaintLogPush(['s', Math.round(s.x * 10) / 10, Math.round(s.y * 10) / 10, Math.round(s.r * 10) / 10, s.seed, netPal(s.p)]); };
     bakeWall = function (s) { bw(s); const r = v => Math.round(v * 10) / 10; netPaintLogPush(['w', { x: r(s.x), y: r(s.y), r: r(s.r), dr: s.dr, seed: s.seed, p: netPal(s.p || DEFP) }]); };
     bakePrint = function (f) { bp(f); const r = v => Math.round(v * 10) / 10; netPaintLogPush(f.prev ? (f.prev.prev ? ['p', r(f.x), r(f.y), r(f.a), f.col, r(f.prev.x), r(f.prev.y), r(f.prev.prev.x), r(f.prev.prev.y)] : ['p', r(f.x), r(f.y), r(f.a), f.col, r(f.prev.x), r(f.prev.y)]) : ['p', r(f.x), r(f.y), r(f.a), f.col]); };
-    Game.prototype.reset = function () { const o = rs.apply(this, arguments); if (NET.role !== 'guest') { NET.plog = []; NET.pq = []; if (NET.on && NET.role === 'host') netSend({ t: 'rst' }); } return o; }; }
+    Game.prototype.reset = function () { const o = rs.apply(this, arguments); if (NET.role !== 'guest') { NET.plog = []; NET.pq = []; for (const s of NET.slots) s.pq = []; if (NET.on && NET.role === 'host') netSend({ t: 'rst' }); } return o; }; }
   for (const k of ['hit', 'jump']) { const pv = SFX[k]; SFX[k] = function (...a) { if (NET.hitCtx === 'peer') { const o = Snd.customHit, oj = Snd.customJump; Snd.customHit = NET.peerCH || null; Snd.customJump = NET.peerCJ || null; try { return pv.apply(this, a); } finally { Snd.customHit = o; Snd.customJump = oj; } } return pv.apply(this, a); }; }
-  const dw2 = drawWorld; drawWorld = function (c, g, camX, viewW) { if (NET.on && NET.role === 'guest') { if (!g.bottles) g.bottles = []; if (!g.foods) g.foods = []; try { dw2(c, g, camX, viewW); } catch (e) { NET.err = (NET.err || 0) + 1; if (NET.err < 4) toast('Erreur affichage: ' + e.message); } } else dw2(c, g, camX, viewW); if (NET.on && g.player2) { const f = g.player2; if (!f.exploded) drawFighter(c, f, g.time); c.save(); const col = NET.role === 'host' ? '#4FE0FF' : '#FFD84F'; c.strokeStyle = col; c.lineWidth = 2.5; c.beginPath(); c.ellipse(f.x, f.y, 26, 8, 0, 0, 6.2832); c.stroke(); c.font = 'bold 14px sans-serif'; c.textAlign = 'center'; c.fillStyle = col; c.fillText(NET.role === 'host' ? 'J2' : 'J1', f.x, f.y - f.z - 96); c.restore(); } };
+  const dw2 = drawWorld; drawWorld = function (c, g, camX, viewW) { if (NET.on && NET.role === 'guest') { if (!g.bottles) g.bottles = []; if (!g.foods) g.foods = []; try { dw2(c, g, camX, viewW); } catch (e) { NET.err = (NET.err || 0) + 1; if (NET.err < 4) toast('Erreur affichage: ' + e.message); } } else dw2(c, g, camX, viewW); if (NET.on) { const COL = { J1: '#FFD84F', J2: '#4FE0FF', J3: '#7CFF6B', J4: '#FF7CE0' }, lst = []; if (g.player2) lst.push([g.player2, NET.role === 'host' ? 'J2' : 'J1']); if (NET.role === 'host') NET.slots.slice(1).forEach((s, i) => { if (s.p) lst.push([s.p, 'J' + (i + 3)]); }); else (g.others || []).forEach(f => lst.push([f, f.netLabel || 'J?'])); for (const [f, lb] of lst) { if (!f.exploded) drawFighter(c, f, g.time); c.save(); const col = COL[lb] || '#fff'; c.strokeStyle = col; c.lineWidth = 2.5; c.beginPath(); c.ellipse(f.x, f.y, 26, 8, 0, 0, 6.2832); c.stroke(); c.font = 'bold 14px sans-serif'; c.textAlign = 'center'; c.fillStyle = col; c.fillText(lb, f.x, f.y - f.z - 96); c.restore(); } } };
   const dfx = drawFighter; drawFighter = function (c, f, t) { if (f.skinImg && !f.isEnemy) { const o = R.playerImg; R.playerImg = f.skinImg; try { return dfx(c, f, t); } finally { R.playerImg = o; } } return dfx(c, f, t); };
 })();
 // ---- interface ----
@@ -2183,7 +2221,7 @@ function netHide() { const b = document.getElementById('netBox'); if (b) b.style
 function netUI() {
   const btn = document.createElement('button'); btn.id = 'netBtn'; btn.textContent = 'ONLINE'; btn.style.cssText = 'position:fixed;top:126px;left:6px;z-index:6;font:bold 11px sans-serif;padding:4px 10px;background:rgba(30,60,120,.85);color:#fff;border:1px solid #6af;border-radius:12px;opacity:.9';
   const box = document.createElement('div'); box.id = 'netBox'; box.style.cssText = 'position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.7);display:none;align-items:flex-start;justify-content:center;overflow:auto;padding-top:6px';
-  box.innerHTML = '<div style="background:#1b1b22;color:#fff;border:2px solid #6af;border-radius:10px;padding:14px;width:min(90vw,380px);font-family:sans-serif"><h2 style="margin:0 0 8px;font-size:18px">COOP EN LIGNE (2 joueurs) <span style=\"font-size:12px;color:#6af\">' + VERSION + '</span></h2><button id="netA" style="display:block;width:100%;padding:16px;font-size:17px;margin:6px 0;background:#2a9d4a;color:#fff;border:0;border-radius:6px">REJOINDRE UNE PARTIE</button><div style="font-size:12px;color:#aaa;margin:4px 0">Sans code. Si une partie est ouverte (ton ami a appuyé avant toi), tu la rejoins. Sinon tu en crées une et ton ami te rejoint en appuyant sur le même bouton. Les deux doivent avoir la version affichée en haut de ce cadre.</div><button id="netT" style="background:none;border:0;color:#445;font-size:10px;padding:4px 0">.</button><div id="netCodeBox" style="display:none"><button id="netH" style="display:block;width:100%;padding:12px;font-size:16px;margin:6px 0;background:#3D7BE0;color:#fff;border:0;border-radius:6px">CRÉER UNE PARTIE</button><div style="display:flex;gap:6px;margin:6px 0"><input id="netC" maxlength="4" placeholder="CODE" style="flex:1;font-size:20px;text-transform:uppercase;text-align:center;letter-spacing:6px;padding:8px;border-radius:6px;border:1px solid #666;background:#000;color:#fff"><button id="netJ" style="padding:0 14px;font-size:16px;background:#2a9d4a;color:#fff;border:0;border-radius:6px">REJOINDRE</button></div></div><div id="netMsg" style="white-space:pre-line;font-size:14px;color:#ddd;min-height:40px;margin:6px 0">Appuie sur REJOINDRE UNE PARTIE.</div><button id="netX" style="display:block;width:100%;padding:9px;font-size:14px;background:#000;color:#fff;border:1px solid #555;border-radius:6px">FERMER</button></div>';
+  box.innerHTML = '<div style="background:#1b1b22;color:#fff;border:2px solid #6af;border-radius:10px;padding:14px;width:min(90vw,380px);font-family:sans-serif"><h2 style="margin:0 0 8px;font-size:18px">COOP EN LIGNE (jusqu\'à 4 joueurs) <span style=\"font-size:12px;color:#6af\">' + VERSION + '</span></h2><button id="netA" style="display:block;width:100%;padding:16px;font-size:17px;margin:6px 0;background:#2a9d4a;color:#fff;border:0;border-radius:6px">REJOINDRE UNE PARTIE</button><div style="font-size:12px;color:#aaa;margin:4px 0">Sans code. Si une partie est ouverte (ton ami a appuyé avant toi), tu la rejoins. Sinon tu en crées une et ton ami te rejoint en appuyant sur le même bouton. Les deux doivent avoir la version affichée en haut de ce cadre.</div><button id="netT" style="background:none;border:0;color:#445;font-size:10px;padding:4px 0">.</button><div id="netCodeBox" style="display:none"><button id="netH" style="display:block;width:100%;padding:12px;font-size:16px;margin:6px 0;background:#3D7BE0;color:#fff;border:0;border-radius:6px">CRÉER UNE PARTIE</button><div style="display:flex;gap:6px;margin:6px 0"><input id="netC" maxlength="4" placeholder="CODE" style="flex:1;font-size:20px;text-transform:uppercase;text-align:center;letter-spacing:6px;padding:8px;border-radius:6px;border:1px solid #666;background:#000;color:#fff"><button id="netJ" style="padding:0 14px;font-size:16px;background:#2a9d4a;color:#fff;border:0;border-radius:6px">REJOINDRE</button></div></div><div id="netMsg" style="white-space:pre-line;font-size:14px;color:#ddd;min-height:40px;margin:6px 0">Appuie sur REJOINDRE UNE PARTIE.</div><button id="netX" style="display:block;width:100%;padding:9px;font-size:14px;background:#000;color:#fff;border:1px solid #555;border-radius:6px">FERMER</button></div>';
   document.body.appendChild(btn); document.body.appendChild(box);
   const stop = e => e.stopPropagation(); for (const el of [btn, box]) for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'keydown', 'keyup']) el.addEventListener(ev, stop);
   btn.onclick = () => { box.style.display = 'flex'; }; document.getElementById('netC').addEventListener('keydown', e => { if (e.key === 'Enter') netJoin(e.target.value); }); document.getElementById('netX').onclick = netHide; document.getElementById('netA').onclick = () => netAuto(1); document.getElementById('netT').onclick = () => { const b = document.getElementById('netCodeBox'); b.style.display = b.style.display === 'none' ? 'block' : 'none'; }; document.getElementById('netH').onclick = netHost; document.getElementById('netJ').onclick = () => netJoin(document.getElementById('netC').value);
@@ -2467,10 +2505,13 @@ const frenMode = () => store.get('frenMode', 1);   // 0 aucun, 1 doux, 2 fort
   let pv = 0, pt = 0;
   window.HITRATE = 1;
   const rmx = () => Math.max(1.1, store.get('rateMax', 3));
+  // v106 reglages de la montee de pitch: base par coup, supplement a 60 kills, descente/s apres 1 s sans coup
+  const PITCH_BASE = 0.035, PITCH_KILLS = 0.03, PITCH_DECAY = 0.05, PITCH_HOLD = 15;   // le pitch reste en place; retour tres lent apres 15 s sans coup; remis a zero a la mort / nouvelle partie
+  window.impactReset = () => { pv = 0; window.HITRATE = 1; };
   window.impactTick = function () {
     const now = performance.now(), gap = Math.max(0, now - pt) / 1000; pt = now;
     // v105 : chaque coup donne une montee AUDIBLE (lineaire, plus de lissage), maintenue 1 s, puis redescente douce (0.4/s) si on arrete de taper
-    const ex = Math.max(0, gap - 1.0); pv = Math.max(0, pv - ex * 0.4); pv = Math.min(1, pv + 0.05 + 0.10 * Math.min(1, ((typeof game !== 'undefined' && game.kills) || 0) / 60));
+    const ex = Math.max(0, gap - PITCH_HOLD); pv = Math.max(0, pv - ex * PITCH_DECAY); pv = Math.min(1, pv + PITCH_BASE + PITCH_KILLS * Math.min(1, ((typeof game !== 'undefined' && game.kills) || 0) / 60));
     const e = pv; window.HITRATE = 1 + e; playMyHit.combo = e * 100 * Math.min(1, 1 / (rmx() - 1)); playMyHit.last = now;
   };
   playMyHit = function () {
@@ -2586,8 +2627,8 @@ function frenTunnel(dt) {
 // v102 : son d'impact: a partir d'un certain pitch il sature (distorsion), plus haut encore il prend de la reverb
 let hfxIR = null; const hfxCurves = {};
 function hitFx(e) {
-  if (e < 0.5 || !Snd.ctx || !myHitG || !Snd.master) return; const c = Snd.ctx;
-  const dist = Math.min(1, (e - 0.5) / 0.3), wet = e > 0.8 ? Math.min(1, (e - 0.8) / 0.2) : 0;
+  if (e < 0.68 || !Snd.ctx || !myHitG || !Snd.master) return; const c = Snd.ctx;
+  const dist = Math.min(1, (e - 0.68) / 0.25), wet = e > 0.9 ? Math.min(1, (e - 0.9) / 0.1) : 0;
   const q = Math.round(dist * 4); if (!hfxCurves[q]) { const n = 1024, cu = new Float32Array(n), k = 4 + q * 22; for (let i = 0; i < n; i++) { const x = i * 2 / (n - 1) - 1; cu[i] = Math.tanh(k * x) / Math.tanh(k); } hfxCurves[q] = cu; }
   const ws = c.createWaveShaper(); ws.curve = hfxCurves[q]; ws.oversample = '2x'; const pre = c.createGain(); pre.gain.value = 1 + dist * 1.5; const post = c.createGain(); post.gain.value = 1 / (1 + dist * 1.2);
   try { myHitG.disconnect(); } catch (x) { return; }
@@ -2597,6 +2638,8 @@ function hitFx(e) {
     const cv = c.createConvolver(); cv.buffer = hfxIR; const wg = c.createGain(); wg.gain.value = 0.9 * wet; post.connect(cv); cv.connect(wg); wg.connect(Snd.master);
   }
 }
+
+{ const rs3 = Game.prototype.reset; Game.prototype.reset = function () { try { impactReset(); } catch (e) { } return rs3.apply(this, arguments); }; }
 
 // ---- v95/v96 : bouton SPECIAL tactile, barre de RAGE, mode rage (speciaux gratuits + excrements LIQUIDES permanents), speciaux a debloquer ----
 const RB = { v: 0, on: false, k0: 0 };   // barre de rage 0..1, mode rage actif
