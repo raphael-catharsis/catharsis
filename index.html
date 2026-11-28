@@ -677,7 +677,7 @@ function pI() { return R.playerImg || R.classic ? R.playerImg : (ckP = ckP || ck
 function eI() { return R.enemyImg || R.classic ? R.enemyImg : (ckE = ckE || ckr(48, 90, 8, '#ffe0e0', '#c09090')); }
 function bI() { return R.bgImg || R.classic ? R.bgImg : (ckB = ckB || ckr(800, 400, 400, '#7FB2E5', '#7FB2E5')); }
 function gI() { return R.groundImg || R.classic ? R.groundImg : (ckG = ckG || ckr(64, 64, 32, '#C9A66B', '#BF9C60')); }
-const R = { persp: false, classic: false, weaponImg: null, weaponScale: 1, playerImg: null, enemyImg: null, bgImg: null, groundImg: null, transparentBg: false, SPRITE: 90 };
+const R = { persp: true, classic: false, weaponImg: null, weaponScale: 1, playerImg: null, enemyImg: null, bgImg: null, groundImg: null, transparentBg: false, SPRITE: 90 };
 const Q = 2; // resolution des sprites
 const spr = document.createElement('canvas'); spr.width = 220 * Q; spr.height = 150 * Q; const sc = spr.getContext('2d');
 const PX = 110, PY = 112; // pivot (pieds) dans le canevas sprite, en unites
@@ -1122,7 +1122,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v64';
+const VERSION = 'v66';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1267,7 +1267,8 @@ function askSound() {
 /* son d'attaque perso (mp3 de Raphael) : hauteur qui change avec la distance parcourue */
 
 /* soundboard : sons de coup. 0,1 = mp3 de Raphael ; 2..9 = synthetises par code ; 10+ = imports */
-const SB_NAMES = ['Son 1 (mp3 d\'origine)', 'Son 2 (mp3)', 'Prout', 'Pop', 'Boing', 'Cri qui tombe', 'Coup de poing', 'Bonk', 'Trombone triste', 'Laser', 'Son 3 (ton mp3, ajouté)'];
+if (store.get('hitSel', 0) >= 2 && store.get('hitSel', 0) <= 9) store.set('hitSel', 1);
+const SB_NAMES = ['Son 1 (mp3 d\'origine)', 'Son 2 (mp3)', 'Prout', 'Pop', 'Boing', 'Cri qui tombe', 'Coup de poing', 'Bonk', 'Trombone triste', 'Laser', 'Mon mp3 (ajouté)'];
 function sbGen(k, sr) {
   const dur = [0, 0, 0.5, 0.12, 0.6, 0.7, 0.25, 0.3, 1.2, 0.3][k], n = Math.floor(dur * sr), o = new Float32Array(n); let ph = 0, seed = 12345, lp = 0;
   for (let i = 0; i < n; i++) {
@@ -1295,8 +1296,8 @@ async function sbBuffer(k) {
 function askSoundboard() {
   openPanel('Soundboard : sons de coup', b => {
     const sel = store.get('hitSel', 0);
-    sbAllNames().forEach((nm, i) => b.appendChild(btn((i === sel ? '> ' : '') + nm + (i === sel ? ' <' : ''), () => { store.set('hitSel', i); myHitBuf = null; loadMyHit.tried = 0; sndInit(); loadMyHit().then(() => { playMyHit.last = 0; playMyHit(); }); closePanel(); askSoundboard(); })));
-    b.appendChild(btn('+ Importer un de mes sons (mp3/ogg/wav)', () => pickFile('audio/*', f => { if (f.size > 1500000) { toast('Fichier trop gros (max 1,5 Mo)'); return; } const r = new FileReader(); r.onload = () => { const l = sbUserList(); l.push({ name: f.name.slice(0, 24), b64: r.result.split(',')[1] }); store.set('sbUser', l); store.set('hitSel', 10 + l.length); myHitBuf = null; loadMyHit.tried = 0; closePanel(); askSoundboard(); }; r.readAsDataURL(f); })));
+    sbAllNames().forEach((nm, i) => { if (i >= 2 && i <= 9) return; b.appendChild(btn((i === sel ? '> ' : '') + nm + (i === sel ? ' <' : ''), () => { store.set('hitSel', i); myHitBuf = null; loadMyHit.tried = 0; sndInit(); loadMyHit().then(() => { playMyHit.last = 0; playMyHit(); }); closePanel(); askSoundboard(); })); });
+    b.appendChild(btn('+ Ajouter un son (depuis le telephone)', () => pickFile('audio/*', f => { if (f.size > 1500000) { toast('Fichier trop gros (max 1,5 Mo)'); return; } const r = new FileReader(); r.onload = () => { const l = sbUserList(); l.push({ name: f.name.slice(0, 24), b64: r.result.split(',')[1] }); store.set('sbUser', l); store.set('hitSel', 10 + l.length); myHitBuf = null; loadMyHit.tried = 0; closePanel(); askSoundboard(); }; r.readAsDataURL(f); })));
   });
 }
 let myHitBuf = null, myHitSrc = null, myHitG = null;
@@ -1426,7 +1427,7 @@ function drawMetalTitle(c, w, h) {
 }
 
 /* ---- entrees ---- */
-R.persp = store.get('persp', false);
+R.persp = store.get('persp', true);
 let keys = {}; const pointers = new Map(), btnPtr = new Map();
 function recomputePressed() {
   const p = new Array(6).fill(false);
