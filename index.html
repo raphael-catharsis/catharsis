@@ -574,7 +574,7 @@ class Game {
     this.bloodLevel = Math.min(BLOOD_MAX, this.bloodLevel + BLOOD_PER_HIT * amount);
     for (let i = 0, nd = Math.ceil(45 * amount * PERF.q); i < nd && this.drops.length < 900 * PERF.q + 100; i++) this.drops.push({ x: f.x, y: f.y, z: f.z + 30 + ri(30), vx: dir * (40 + ri(160)) + (rnd() - 0.5) * 80, vy: (rnd() - 0.5) * 130, vz: 80 + ri(220), r: 2 + rnd() * 3, color: 0, src: f });
     if (f.isEnemy) { f.jets = f.jets || []; f.jets.push({ life: 1.4 + rnd() * 1.2, z: 22 + ri(50), dir: rnd() < 0.7 ? dir : -dir, ph: rnd() * 6, pw: 0.8 + rnd() * 0.8 }); if (f.jets.length > 6) f.jets.shift(); }
-    if (typeof BAKE !== 'undefined' && BAKE) for (let i = 0, nw = Math.ceil(1.5 * amount); i < nw; i++) { bakeWall({ x: f.x + dir * (20 + ri(280)) + (rnd() - 0.5) * 120, y: GROUND_TOP - 30 - 6 - ri((R.bgImg ? 140 : 34)), r: (2.5 + Math.pow(rnd(), 1.6) * 13 * Math.min(1.6, 0.6 + amount * 0.5)) * 0.55, dr: ri(R.bgImg ? 22 : 8), seed: ri(100000), p: bloodPal() }); }
+    if (typeof BAKE !== 'undefined' && BAKE) { const dep = clamp((f.y - GROUND_TOP) / Math.max(1, GROUND_BOTTOM - GROUND_TOP), 0, 1); for (let i = 0, nw = Math.ceil(amount * (2 + 2 * (1 - dep))); i < nw; i++) { bakeWall({ x: f.x + dir * (20 + ri(200 + 120 * Math.min(2, amount))) + (rnd() - 0.5) * 120, y: GROUND_TOP - 30 - 6 - ri((R.bgImg ? 140 : 34)), r: (2.5 + Math.pow(rnd(), 1.6) * 13 * Math.min(1.6, 0.6 + amount * 0.5)) * 0.55, dr: ri(R.bgImg ? 22 : 8), seed: ri(100000), p: bloodPal() }); } }
     this.addSplat(f.x + dir * 8, f.y, 10 + ri(10) * amount);
     for (let i = 0; i < 7; i++) this.addSplat(f.x + dir * (15 + ri(105)) + (rnd() - 0.5) * 30, f.y + ri(64) - 32, 4 + ri(9));
     const zone = rnd(); let lo, hi, zi;
@@ -1198,7 +1198,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v86';
+const VERSION = 'v87';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
