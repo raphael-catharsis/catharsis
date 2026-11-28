@@ -408,7 +408,7 @@ class Game {
     this.spawnTick(dt);
     if (this.player.dead()) {
       this.streak = 0; this.streakTier = 0;
-      { this.player.hp = C.PLAYER_HP; this.player.hurtTimer = 1.5; this.player.holes = []; this.hurtFlash = 0; }   /* pas de game over pour l'instant */
+      { this.player.hp = C.PLAYER_HP; this.player.hurtTimer = 1.5; this.player.holes = []; Object.assign(this.player, { stains: [], bruises: [], zoneHits: [0, 0, 0], hitN: 0, peel: null, spots: [], tint: null, tintA: 0, gw: 0, hurtTimer: 1.5 }); this.hurtFlash = 0; this.bloodLevel = 0; }   /* pas de game over pour l'instant */
     }
   }
   spawnTick(dt) {
@@ -1064,7 +1064,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v53';
+const VERSION = 'v54';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1111,12 +1111,13 @@ function fileToImage(file, maxD, removeBg) {
 }
 
 /* ---- panneaux HTML ---- */
+let panelOpenT = 0; panel.addEventListener('click', e => { if (performance.now() - panelOpenT < 450) { e.stopPropagation(); e.preventDefault(); } }, true);
 function closePanel() { panel.style.display = 'none'; pbox.innerHTML = ''; paused = false; last = 0; }
 function openPanel(titleTxt, build) {
   pbox.innerHTML = ''; const h = document.createElement('h2'); h.textContent = titleTxt; pbox.appendChild(h);
   const x = document.createElement('button'); x.textContent = '\u2715'; x.className = 'xclose'; x.onclick = closePanel; pbox.appendChild(x);
   build(pbox); const cl = btn('Fermer', closePanel); cl.className = 'ghost'; pbox.appendChild(cl); const vv = document.createElement('p'); vv.textContent = 'Catharsis ' + VERSION + ' (web)'; vv.style.textAlign = 'center'; pbox.appendChild(vv);
-  panel.style.display = 'flex'; paused = true; keys = {}; pointers.clear(); recomputePressed();
+  panelOpenT = performance.now(); panel.style.display = 'flex'; paused = true; keys = {}; pointers.clear(); recomputePressed();
 }
 function btn(label, fn, cls) { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.onclick = fn; return b; }
 function slider(label, v, fn) {
@@ -1381,7 +1382,7 @@ function recomputePressed() {
 addEventListener('keydown', e => { if (paused) return; if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault(); keys[e.code] = true; if (title) { title = false; sndInit(); } recomputePressed(); });
 addEventListener('keyup', e => { keys[e.code] = false; recomputePressed(); });
 cv.addEventListener('pointerdown', e => {
-  sndInit(); goLandscape(); if (paused) return; e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (x) { }
+  sndInit(); goLandscape(); if (paused && panel.style.display === 'none' && !document.querySelector('body > div[style*="z-index:8"]')) paused = false; if (paused) return; e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (x) { }
   const x = e.clientX, y = e.clientY;
   if (game.gameOver) { game.reset(); return; }
   if (title) { title = false; }
