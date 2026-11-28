@@ -1254,7 +1254,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v119';
+const VERSION = 'v120';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -2996,6 +2996,12 @@ function mmEnterGame() { mmStop(); }
 function mmImport() { pickFile('audio/*', async f => { try { const rq = indexedDB.open('cath_mm', 1); rq.onupgradeneeded = () => rq.result.createObjectStore('f'); rq.onsuccess = () => { try { rq.result.transaction('f', 'readwrite').objectStore('f').put(f, 'menu'); toast('Musique de menu importee'); } catch (e) { toast('Import impossible'); } }; if (MM.el) { MM.el.src = URL.createObjectURL(f); } } catch (e) { toast('Import impossible'); } }); }
 setInterval(() => { if (!title && MM.on) mmStop(); }, 300);
 mmInit(); addEventListener('load', () => { if (title) mmPlay(); });
+// v120 : au tout premier geste (touch, clic, touche) n'importe ou, la musique du titre demarre (les navigateurs bloquent l'audio avant un geste)
+(function () {
+  let done = false;
+  const go = () => { if (done) return; try { if (!title) { done = true; return; } mmInit(); if (!MM.on && MM.el && MM.el.src) { const p = MM.el.play(); if (p && p.then) p.then(() => { MM.on = true; MM.blocked = false; MM.first = true; done = true; }).catch(() => { }); } else done = true; } catch (e) { } };
+  ['touchstart', 'touchend', 'pointerdown', 'mousedown', 'click', 'keydown'].forEach(n => addEventListener(n, go, { capture: true, passive: true }));
+})();
 
 // Anti-zoom iOS Safari: ignore le viewport, donc on bloque les gestes et on remet l'echelle a 1 si ca arrive.
 (function () {
@@ -3090,6 +3096,47 @@ function hitDG() { if (!HDG || HDG.context !== Snd.ctx) { HDG = Snd.ctx.createGa
     return sw.apply(this, arguments);
   };
 })();
+// v120 : bouton VOMIR (maintenir = vomit en continu, relacher = arret net, son compris). Meme vomi que les PNJ (particules, flaques, bruit), eclabousse les ennemis, rots synthetises. Plafond de particules.
+const VM = { held: false, cd: 0, snd: null, tick: 0 };
+function vmBurp() {
+  try { if (!Snd.ready) return; const c = Snd.ctx, t = c.currentTime, o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(), d = 0.3 + Math.random() * 0.25;
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(95 + Math.random() * 40, t); o.frequency.exponentialRampToValueAtTime(55, t + d); f.type = 'lowpass'; f.frequency.value = 420; f.Q.value = 3;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.16 * (Snd.sfxVol || 1), t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(f); f.connect(g); g.connect(Snd.master); o.start(t); o.stop(t + d + 0.03); o.onended = () => { try { o.disconnect(); f.disconnect(); g.disconnect(); } catch (e) { } }; } catch (e) { }
+}
+function vmSoundStart() {
+  try { vmSoundStop(); if (typeof realSndLoad === 'function' && !REALSND.vomit) realSndLoad();
+    if (!(REALSND.vomit && Snd.ctx)) { vomSnd(); return; }
+    const c = Snd.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = REALSND.vomit; s.loop = true; g.gain.value = 0.3 * (Snd.sfxVol || 0.35) / 0.35; s.connect(g); g.connect(Snd.master); s.start(); VM.snd = { s, g }; } catch (e) { }
+}
+function vmSoundStop() { const x = VM.snd; VM.snd = null; if (!x) return; try { const t = Snd.ctx.currentTime; x.g.gain.cancelScheduledValues(t); x.g.gain.setValueAtTime(x.g.gain.value, t); x.g.gain.linearRampToValueAtTime(0, t + 0.06); x.s.stop(t + 0.08); x.s.onended = () => { try { x.s.disconnect(); x.g.disconnect(); } catch (e) { } }; } catch (e) { } }
+(function () {
+  const b = document.createElement('button'); b.id = 'vomBtn'; b.textContent = 'VOMIR';
+  b.style.cssText = 'position:fixed;right:calc(2.6vw + 102px);top:calc(39% + 58px);z-index:5;width:92px;height:36px;font:bold 12px sans-serif;color:#fff;border:2px solid #fff;border-radius:12px;background:rgba(40,150,40,.92);touch-action:none;padding:0;-webkit-user-select:none;user-select:none';
+  document.body.appendChild(b);
+  const stop = e => { e.stopPropagation(); e.preventDefault(); };
+  const down = e => { stop(e); if (typeof title !== 'undefined' && title) return; sndInit(); if (!VM.held) { VM.held = true; vmSoundStart(); if (Math.random() < 0.4) setTimeout(vmBurp, 60); } };
+  const up = e => { if (VM.held) { VM.held = false; vmSoundStop(); if (Math.random() < 0.7) setTimeout(vmBurp, 150); } };
+  b.addEventListener('pointerdown', down); b.addEventListener('pointerup', e => { stop(e); up(); }); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
+  b.addEventListener('contextmenu', e => e.preventDefault());
+  const u = Game.prototype.update;
+  Game.prototype.update = function (dt) {
+    const r = u.apply(this, arguments);
+    try {
+      const g = this, p = g.player; g.vom = g.vom || []; g.vpud = g.vpud || [];
+      if (VM.held && p && !p.dead() && !g.gameOver) {
+        VM.tick -= dt;
+        if (VM.tick <= 0) {
+          VM.tick = 0.03; const f = p.facing || 1;
+          for (let i = 0; i < 3 && g.vom.length < 260; i++) g.vom.push({ x: p.x + f * 14, y: p.y + (Math.random() - 0.5) * 6, z: 46 + Math.random() * 8, vx: f * (170 + Math.random() * 260), vz: 50 + Math.random() * 150, c: Math.random() < 0.55 ? GC.v : shadeHex(GC.v, 1.25) });
+          for (const e of g.enemies) if (!e.dead() && (e.x - p.x) * f > 0 && Math.abs(e.x - p.x) < 140 && Math.abs(e.y - p.y) < 22) { try { gooReact(g, e, { type: 'b' }); } catch (x) { } }
+        }
+      } else if (VM.held) { VM.held = false; vmSoundStop(); }
+    } catch (e) { }
+    return r;
+  };
+})();
+
 
 
 </script></body></html>
