@@ -1146,7 +1146,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v73';
+const VERSION = 'v74';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1367,7 +1367,7 @@ function askVideo() {
 }
 
 /* ---- boutons du jeu (memes dispositions qu'Android) ---- */
-const LEFT = 0, RIGHT = 1, UP = 2, DOWN = 3, JUMP = 4, ATTACK = 5, LABELS = ['<', '>', '^', 'v', 'SAUT', 'COUP'];
+const LEFT = 0, RIGHT = 1, UP = 2, DOWN = 3, JUMP = 4, ATTACK = 5, LABELS = ['<', '>', '^', 'v', 'A', 'B'];
 const BTN_LABELS = ['DECOR', 'ENNEMI', 'PERSO', 'DOOM', '', 'VIDEO', 'SOL', 'MUSIQUE', 'SON', 'ARME', 'SANG', 'HIT'], NB = 0;
 const bxy = [], pressed = new Array(6).fill(false); let br, dpx, dpy, pickX, pickY, pickR, pickStep;
 function bxOf(i) { return pickX - i * pickStep; } function byOf(i) { return pickY; }
@@ -1418,7 +1418,7 @@ function drawButtons(c) {
   for (let i = JUMP; i < 6; i++) {
     c.fillStyle = pressed[i] ? 'rgba(255,255,255,.6)' : 'rgba(0,0,0,.33)'; circ(c, bxy[i][0], bxy[i][1], br);
     c.strokeStyle = 'rgba(255,255,255,.67)'; c.lineWidth = 3; c.beginPath(); c.arc(bxy[i][0], bxy[i][1], br, 0, 7); c.stroke();
-    pixText(c, LABELS[i], bxy[i][0], bxy[i][1] + br * .25, br * .45, pressed[i] ? '#000' : '#fff', 'center');
+    pixText(c, LABELS[i], bxy[i][0], bxy[i][1] + br * .3, br * .8, pressed[i] ? '#000' : '#fff', 'center');
   }
 }
 function drawPick(c) {
@@ -1672,7 +1672,8 @@ addEventListener('pointerup', btnUp, true); addEventListener('pointercancel', bt
   bar.style.display = 'none'; document.body.appendChild(bar);   // v64 : boutons voix retires de l'ecran
 })();
 
-const GC = { y: store.get('gcY','#E0CC30'), b: store.get('gcB','#5A3410') };
+const GC = { y: store.get('gcY','#E0CC30'), b: store.get('gcB','#5A3410'), v: store.get('gcV','#7DBB3A') };
+function shadeHex(h, f) { const n = parseInt(h.slice(1), 16), k = x => Math.max(0, Math.min(255, Math.round(x * f))); return 'rgb(' + k(n >> 16) + ',' + k((n >> 8) & 255) + ',' + k(n & 255) + ')'; }
 // mode marron / pipi : humour cartoon, aucun degat. Teinte les ennemis, marque le sol, les traces s'etalent.
 const GOO = { gauge: 0.5, poo: 0.6, held: false, tl: 0, bt: 3, ft: 5 };
 function gooNoise(f0, f1, dur, vol, q) { try { const ctx = Snd.ctx || GOO.ac; if (!ctx) return; if (ctx.state === 'suspended') ctx.resume(); const n = Math.floor(ctx.sampleRate * dur), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; const s = ctx.createBufferSource(); s.buffer = b; const fl = ctx.createBiquadFilter(); fl.type = 'bandpass'; fl.Q.value = q || 1; const t = ctx.currentTime; fl.frequency.setValueAtTime(f0, t); fl.frequency.exponentialRampToValueAtTime(f1, t + dur); const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * (Snd.sfxVol || 0.35) / 0.35, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(fl); fl.connect(g); g.connect(Snd.master || ctx.destination); s.start(t); } catch (e) { } }
@@ -1765,8 +1766,8 @@ function drawGooGround(c, g, camX, viewW) {
   const dw = drawWorld;
   drawWorld = function (c, g, camX, viewW) { dw(c, g, camX, viewW);  if (g.goo) for (const o of g.goo) { c.fillStyle = o.type === 'y' ? GC.y : GC.b; const r = o.jet ? 2 : 3 + 3.5 * o.sz; c.fillRect(o.x - r, o.y - o.z - r, r * 2, r * 2); } };
   const mk = (id, txt, top, bg) => { const b = document.createElement('button'); b.id = id; b.innerHTML = txt; b.style.cssText = 'position:fixed;right:2.6vw;top:' + top + ';z-index:5;width:92px;height:42px;font:bold 12px sans-serif;color:#fff;border:2px solid #fff;border-radius:12px;background:' + bg + ';touch-action:none;overflow:hidden;padding:0'; document.body.appendChild(b); return b; };
-  const py = mk('peeBtn', 'URINE<div style="height:5px;background:#333;margin:2px 8px 0"><div id="peeBar" style="height:5px;width:50%;background:#fff"></div></div>', '51%', 'rgba(210,180,0,.85)');
-  const br = mk('brBtn', 'EXCRÉMENT<div style="height:5px;background:#333;margin:2px 8px 0"><div id="pooBar" style="height:5px;width:60%;background:#fff"></div></div><div style="height:3px;background:#333;margin:1px 8px 0"><div id="pooCh" style="height:3px;width:0;background:#FFB030"></div></div>', '64%', 'rgba(110,64,20,.9)');
+  const py = mk('peeBtn', '<span style="font-size:17px">X</span><div style="height:5px;background:#333;margin:2px 8px 0"><div id="peeBar" style="height:5px;width:50%;background:#fff"></div></div>', '51%', 'rgba(210,180,0,.85)');
+  const br = mk('brBtn', '<span style="font-size:17px">Y</span><div style="height:5px;background:#333;margin:2px 8px 0"><div id="pooBar" style="height:5px;width:60%;background:#fff"></div></div><div style="height:3px;background:#333;margin:1px 8px 0"><div id="pooCh" style="height:3px;width:0;background:#FFB030"></div></div>', '64%', 'rgba(110,64,20,.9)');
   const stop = e => { e.stopPropagation(); e.preventDefault(); };
   py.addEventListener('pointerdown', e => { stop(e); if (GOO.gauge <= 0) { toast('Plus de pipi: bois une bouteille jaune au sol'); return; } GOO.held = true; });
   window.__peeDown = () => { if (GOO.gauge <= 0) { toast('Plus de pipi: bois une bouteille jaune au sol'); return; } GOO.held = true; };
@@ -1820,11 +1821,11 @@ function gooReact(g, e, o) {
 }
 function vomUpdate(g, dt) {
   g.vom = g.vom || []; g.vpud = g.vpud || []; const now = performance.now() / 1000;
-  for (const e of g.enemies) if (e.vomitT > 0 && !e.dead()) { e.vomitT -= dt; e.vt = (e.vt || 0) - dt; if (e.vt <= 0) { e.vt = 0.03; for (let i = 0; i < 2; i++) g.vom.push({ x: e.x + e.facing * 12, y: e.y, z: 58 + Math.random() * 6, vx: e.facing * (50 + Math.random() * 110), vz: 40 + Math.random() * 90, c: Math.random() < 0.5 ? '#7DBB3A' : '#A5D44A' }); } }
+  for (const e of g.enemies) if (e.vomitT > 0 && !e.dead()) { e.vomitT -= dt; e.vt = (e.vt || 0) - dt; if (e.vt <= 0) { e.vt = 0.03; for (let i = 0; i < 2; i++) g.vom.push({ x: e.x + e.facing * 12, y: e.y, z: 58 + Math.random() * 6, vx: e.facing * (50 + Math.random() * 110), vz: 40 + Math.random() * 90, c: Math.random() < 0.5 ? GC.v : shadeHex(GC.v, 1.25) }); } }
   for (let i = g.vom.length - 1; i >= 0; i--) { const q = g.vom[i]; q.vz -= 520 * dt; q.x += q.vx * dt; q.z += q.vz * dt; if (q.z <= 0) { if (g.vpud.length < 40) g.vpud.push({ x: q.x, y: q.y, r: 4 + Math.random() * 5, t: now }); g.vom.splice(i, 1); } }
   g.vpud = g.vpud.filter(p => now - p.t < 40);
 }
-{ const dw2 = drawWorld; drawWorld = function (c, g, camX, viewW) { dw2(c, g, camX, viewW); if (g.vpud) for (const p of g.vpud) { c.globalAlpha = Math.max(0, Math.min(0.9, (40 - (performance.now() / 1000 - p.t)) / 12)); c.fillStyle = '#6AA52E'; c.beginPath(); c.ellipse(p.x, p.y, p.r * 1.5, p.r * 0.6, 0, 0, 6.3); c.fill(); } c.globalAlpha = 1; if (g.vom) for (const q of g.vom) { c.fillStyle = q.c; c.fillRect(q.x - 2.5, q.y - q.z - 2.5, 5, 5); } }; }
+{ const dw2 = drawWorld; drawWorld = function (c, g, camX, viewW) { dw2(c, g, camX, viewW); if (g.vpud) for (const p of g.vpud) { c.globalAlpha = Math.max(0, Math.min(0.9, (40 - (performance.now() / 1000 - p.t)) / 12)); c.fillStyle = shadeHex(GC.v, 0.85); c.beginPath(); c.ellipse(p.x, p.y, p.r * 1.5, p.r * 0.6, 0, 0, 6.3); c.fill(); } c.globalAlpha = 1; if (g.vom) for (const q of g.vom) { c.fillStyle = q.c; c.fillRect(q.x - 2.5, q.y - q.z - 2.5, 5, 5); } }; }
 
 // evenement tres rare : des persos font une ronde autour du joueur, dansent, puis se dispersent.
 const DANCE = { next: 60 + Math.random() * 60, t: 0, on: false, members: [], ang: 0 };
@@ -2189,10 +2190,15 @@ function pmTick(now) {   // appele a chaque image : detecte un PC lent (images >
   }
   const MENUS = {
     COULEUR: d => {
-      d.append(colorRow('Sang', () => store.get('bloodHex2', '#000000'), v => { setBloodColor(v); store.set('bloodHex2', v); }),
-        colorRow('Urine', () => GC.y, v => { GC.y = v; store.set('gcY', v); }),
-        colorRow('Excrements', () => GC.b, v => { GC.b = v; store.set('gcB', v); }),
-        item('Remettre les couleurs d\'origine', () => { setBloodColor('#000000'); store.set('bloodHex2', '#000000'); GC.y = '#E0CC30'; GC.b = '#5A3410'; store.set('gcY', GC.y); store.set('gcB', GC.b); toast('Couleurs d\'origine'); }));
+      d.append(colorRow('Couleur du sang', () => store.get('bloodHex2', '#000000'), v => { setBloodColor(v); store.set('bloodHex2', v); }));
+      const sub = item('Couleur des liquides  >', () => { });
+      sub.onclick = e => {
+        e.stopPropagation(); dd.innerHTML = '';
+        dd.append(colorRow('Excrements', () => GC.b, v => { GC.b = v; store.set('gcB', v); }), colorRow('Urine', () => GC.y, v => { GC.y = v; store.set('gcY', v); }), colorRow('Vomi', () => GC.v, v => { GC.v = v; store.set('gcV', v); }),
+          item('Remettre les couleurs d\'origine', () => { GC.y = '#E0CC30'; GC.b = '#5A3410'; GC.v = '#7DBB3A'; store.set('gcY', GC.y); store.set('gcB', GC.b); store.set('gcV', GC.v); toast('Couleurs des liquides d\'origine'); }));
+        const back = document.createElement('button'); back.textContent = '<  Retour'; back.onclick = ev => { ev.stopPropagation(); dd.innerHTML = ''; MENUS.COULEUR(dd); }; dd.append(back);
+      };
+      d.append(sub);
     },
     IMAGE: d => {
       d.append(item('Perso', () => askImage(0)), item('Ennemis', () => askImage(1)), item('Decor (fond)', () => askImage(2)), item('Arme', () => askImage(4)),
