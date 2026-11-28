@@ -395,7 +395,7 @@ class Game {
   }
   reset() {
     this.player = new Fighter(200, 300, C.PLAYER_HP, false);
-    if (typeof BAKE !== 'undefined' && BAKE) { BAKE.c = {}; BAKE.wall = []; } this.prints = []; this.enemies = []; this.corpses = []; this.spawnTimer = 1; this.splats = []; this.drops = []; this.booms = []; this.chunks = []; this.bullets = []; this.bloodLevel = 0; this.bloodShown = 0;
+    if (typeof BAKE !== 'undefined' && BAKE) { BAKE.c = {}; BAKE.w = {}; } this.prints = []; this.enemies = []; this.corpses = []; this.spawnTimer = 1; this.splats = []; this.drops = []; this.booms = []; this.chunks = []; this.bullets = []; this.bloodLevel = 0; this.bloodShown = 0;
     this.score = 0; this.wave = 0; this.gameOver = false; this.time = 0; this.streak = 0; this.streakTier = 0; this.hurtFlash = 0; this.streakT = 0;
     this.cooldownUntil.fill(0); this.tokens = 0; this.owned = {}; this.kills = 0; this.weapon = null; this.dura = 0;
   }
@@ -574,7 +574,7 @@ class Game {
     this.bloodLevel = Math.min(BLOOD_MAX, this.bloodLevel + BLOOD_PER_HIT * amount);
     for (let i = 0, nd = Math.ceil(45 * amount * PERF.q); i < nd && this.drops.length < 900 * PERF.q + 100; i++) this.drops.push({ x: f.x, y: f.y, z: f.z + 30 + ri(30), vx: dir * (40 + ri(160)) + (rnd() - 0.5) * 80, vy: (rnd() - 0.5) * 300, vz: 80 + ri(220), r: 2 + rnd() * 3, color: 0, src: f });
     if (f.isEnemy) { f.jets = f.jets || []; f.jets.push({ life: 1.4 + rnd() * 1.2, z: 22 + ri(50), dir: rnd() < 0.7 ? dir : -dir, ph: rnd() * 6, pw: 0.8 + rnd() * 0.8 }); if (f.jets.length > 6) f.jets.shift(); }
-    if (typeof BAKE !== 'undefined' && BAKE) for (let i = 0, nw = Math.ceil(3 * amount); i < nw; i++) { BAKE.wall.push({ x: f.x + dir * (20 + ri(280)) + (rnd() - 0.5) * 120, y: GROUND_TOP - 36 - ri(150), r: 2.5 + Math.pow(rnd(), 1.6) * 13 * Math.min(1.6, 0.6 + amount * 0.5), dr: 6 + ri(40) }); if (BAKE.wall.length > 1500) BAKE.wall.shift(); }
+    if (typeof BAKE !== 'undefined' && BAKE) for (let i = 0, nw = Math.ceil(3 * amount); i < nw; i++) { bakeWall({ x: f.x + dir * (20 + ri(280)) + (rnd() - 0.5) * 120, y: GROUND_TOP - 36 - ri(150), r: 2.5 + Math.pow(rnd(), 1.6) * 13 * Math.min(1.6, 0.6 + amount * 0.5), dr: 6 + ri(40), seed: ri(100000), p: bloodPal() }); }
     this.addSplat(f.x + dir * 8, f.y, 10 + ri(10) * amount);
     for (let i = 0; i < 7; i++) this.addSplat(f.x + dir * (15 + ri(130)) + (rnd() - 0.5) * 60, f.y + ri(130) - 65, 4 + ri(9));
     const zone = rnd(); let lo, hi, zi;
@@ -637,9 +637,9 @@ class Game {
     this.prints = this.prints || []; if (!p.moving || p.inAir()) return; p.stepD = (p.stepD || 0) + dt * C.PLAYER_SPEED_X;
     if (p.stepD < 6) return; p.stepD = 0; p.stepS = -(p.stepS || 1);
     let wet = false; for (let i = this.splats.length - 1; i >= 0 && i > this.splats.length - 260; i--) { const s = this.splats[i]; if (Math.abs(s.x - p.x) < s.r && Math.abs(s.y - p.y) < s.r * 0.5 + 6) { wet = true; break; } }
-    if (wet) p.wet = 1; if (!(p.wet > 0.05)) return; p.wet -= 0.028; { const pv = p.lpB && Math.hypot(p.lpB.x - p.x, p.lpB.y - p.y) < 30 ? p.lpB : null; p.lpB = { x: p.x, y: p.y, a: p.wet + 0.25, s: 0, prev: pv }; this.prints.push(p.lpB); } if (this.prints.length > 1500) this.prints.shift();
+    if (wet) p.wet = 1; if (!(p.wet > 0.05)) return; p.wet -= 0.028; { const pv = p.lpB && Math.hypot(p.lpB.x - p.x, p.lpB.y - p.y) < 30 ? p.lpB : null; p.lpB = { x: p.x, y: p.y, a: p.wet + 0.25, s: 0, prev: pv }; this.prints.push(p.lpB); bakePrint(p.lpB); } if (this.prints.length > 40) this.prints.shift();
   }
-  addSplat(x, y, r) { r = Math.min(70, r * (0.45 + Math.pow(Math.random(), 1.6) * 1.5)); this.splats.push({ x, y: clamp(y + (rnd() - 0.5) * 14, GROUND_TOP - 25, VIEW_H - 4), r, seed: ri(1000) }); while (this.splats.length > Math.max(250, 600 * PERF.q)) bakeSplat(this.splats.shift()); }
+  addSplat(x, y, r) { r = Math.min(70, r * (0.45 + Math.pow(Math.random(), 1.6) * 1.5)); const sp = { x, y: clamp(y + (rnd() - 0.5) * 14, GROUND_TOP - 25, VIEW_H - 4), r, seed: ri(100000), p: bloodPal() }; this.splats.push(sp); bakeSplat(sp); while (this.splats.length > 600) this.splats.shift(); }
   updateDrops(dt) {
     for (let i = this.booms.length - 1; i >= 0; i--) { const b = this.booms[i]; b.t += dt; if (b.t > 0.7) this.booms.splice(i, 1); }
     for (let i = this.drops.length - 1; i >= 0; i--) {
@@ -956,21 +956,40 @@ function drawChunks(c, g) {
   }
 }
 
-var BAKE = { c: {}, wall: [] }; const BCW = 1024;
-function bakeSplat(s) {   // le sang au sol est permanent : les vieilles taches sont figees dans des blocs de 1024 px
-  const yt = GROUND_TOP - 40, h = VIEW_H - yt + 8;
-  for (let ci = Math.floor((s.x - s.r * 2) / BCW); ci <= Math.floor((s.x + s.r * 2) / BCW); ci++) {
-    let b = BAKE.c[ci]; if (!b) { const cv = document.createElement('canvas'); cv.width = BCW; cv.height = h; b = BAKE.c[ci] = { cv: cv, g: cv.getContext('2d') }; const ks = Object.keys(BAKE.c); if (ks.length > 60) delete BAKE.c[ks[0]]; }
-    b.g.save(); b.g.translate(-ci * BCW, -yt); drawSplat(b.g, s); b.g.restore();
-  }
+var BAKE = { c: {}, w: {}, wall: [] }; const BCW = 1024, BS = 2, BMAX = 22;   // v81 : calques de peinture persistants (sol + mur), tamponnes une seule fois a 2x
+function bkChunk(map, ci, yt, h) {
+  let b = map[ci]; if (b) return b;
+  const cv = document.createElement('canvas'); cv.width = BCW * BS; cv.height = Math.ceil(h * BS); const g = cv.getContext('2d'); g.scale(BS, BS);
+  b = map[ci] = { cv: cv, g: g, h: h }; const ks = Object.keys(map); if (ks.length > BMAX) { const pc = Math.floor((typeof game !== 'undefined' && game.player ? game.player.x : 0) / BCW); let far = ks[0]; for (const k of ks) if (Math.abs(k - pc) > Math.abs(far - pc)) far = k; delete map[far]; }
+  return b;
 }
-function drawBaked(c, camX, viewW) { const yt = GROUND_TOP - 40; for (let ci = Math.floor(camX / BCW); ci <= Math.floor((camX + viewW) / BCW); ci++) { const b = BAKE.c[ci]; if (b) c.drawImage(b.cv, ci * BCW, yt); } }
-function drawWallSplats(c, camX, viewW) {
-  const w = BAKE.wall; if (!w.length) return;
-  for (let pass = 0; pass < 2; pass++) { c.fillStyle = pass ? tc(142,12,20,.9) : tc(64,4,10,.85); c.beginPath(); const k = pass ? 0.85 : 1.1;
-    for (const s of w) { if (s.x < camX - 40 || s.x > camX + viewW + 40) continue; c.moveTo(s.x + s.r * k, s.y); c.arc(s.x, s.y, s.r * k, 0, 7); c.rect(s.x - s.r * 0.18 * k, s.y, s.r * 0.36 * k, s.dr * k); c.moveTo(s.x + s.r * 0.3, s.y + s.dr * k); c.arc(s.x, s.y + s.dr * k, s.r * 0.3 * k, 0, 7); }
-    c.fill(); }
+function bkEach(map, x0, x1, yt, h, fn) { for (let ci = Math.floor(x0 / BCW); ci <= Math.floor(x1 / BCW); ci++) { const b = bkChunk(map, ci, yt, h); b.g.save(); b.g.translate(-ci * BCW, -yt); fn(b.g); b.g.restore(); } }
+const BK_YT = () => GROUND_TOP - 40, BK_H = () => VIEW_H - (GROUND_TOP - 40) + 8, WL_YT = () => GROUND_TOP - 210, WL_H = () => 200;
+function bakeSplat(s) { bkEach(BAKE.c, s.x - s.r * 3, s.x + s.r * 3, BK_YT(), BK_H(), g => drawSplat(g, s)); }
+function bakeWall(s) { bkEach(BAKE.w, s.x - s.r * 2, s.x + s.r * 2, WL_YT(), WL_H(), g => drawWallOne(g, s)); }
+function bakePrint(f) {
+  const col = f.col ? (f.col === 'y' ? GC.y : f.col === 'v' ? GC.v : GC.b) : BLOOD_HEX, al = Math.max(0, Math.min(1, f.a)) * 0.88;
+  bkEach(BAKE.c, Math.min(f.x, f.prev ? f.prev.x : f.x) - 10, Math.max(f.x, f.prev ? f.prev.x : f.x) + 10, BK_YT(), BK_H(), c => {
+    c.save(); c.scale(1, 0.5); c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = col; c.fillStyle = col; c.globalAlpha = al;
+    if (f.prev) { c.lineWidth = 13; c.beginPath(); c.moveTo(f.prev.x, f.prev.y * 2); c.lineTo(f.x, f.y * 2); c.stroke();
+      c.strokeStyle = '#fff'; c.lineWidth = 2.5; c.globalAlpha = al * 0.28; c.beginPath(); c.moveTo(f.prev.x, f.prev.y * 2 - 3); c.lineTo(f.x, f.y * 2 - 3); c.stroke();
+      c.strokeStyle = '#000'; c.lineWidth = 1.4; c.globalAlpha = al * 0.22; c.beginPath(); c.moveTo(f.prev.x, f.prev.y * 2 + 6); c.lineTo(f.x, f.y * 2 + 6); c.stroke(); }
+    else { c.beginPath(); c.ellipse(f.x, f.y * 2, 6.5, 6.5, 0, 0, 7); c.fill(); }
+    c.restore(); });
 }
+function drawBaked(c, camX, viewW) {
+  for (let ci = Math.floor(camX / BCW); ci <= Math.floor((camX + viewW) / BCW); ci++) { const b = BAKE.w[ci]; if (b) c.drawImage(b.cv, ci * BCW, WL_YT(), BCW, b.h); }
+  for (let ci = Math.floor(camX / BCW); ci <= Math.floor((camX + viewW) / BCW); ci++) { const b = BAKE.c[ci]; if (b) c.drawImage(b.cv, ci * BCW, BK_YT(), BCW, b.h); }
+}
+function drawWallOne(c, s) {
+  const P = s.p || DEFP;
+  for (let pass = 0; pass < 2; pass++) { const k = pass ? 0.85 : 1.1; c.fillStyle = pass ? P[1] : P[0]; c.beginPath();
+    blobPath(c, s.x, s.y, s.r * k, s.seed, 1); c.rect(s.x - s.r * 0.18 * k, s.y, s.r * 0.36 * k, s.dr * k); c.moveTo(s.x + s.r * 0.3 * k, s.y + s.dr * k); c.arc(s.x, s.y + s.dr * k, s.r * 0.3 * k, 0, 7); c.fill(); }
+}
+const DEFP = ['rgba(64,4,10,.8)', 'rgba(142,12,20,.87)', 'rgba(179,18,27,.87)'];
+function bloodPal() { return [tc(64, 4, 10, .8), tc(142, 12, 20, .87), tc(179, 18, 27, .87)]; }
+function blobPts(seed) { let z = (seed * 2654435761 + 12345) >>> 0; const R = () => ((z = (z * 1664525 + 1013904223) >>> 0) / 4294967296), n = 18, o = []; for (let i = 0; i < n; i++) { const spike = R() < 0.12 ? 1.3 + R() * 0.45 : 0.82 + R() * 0.3; o.push([i / n * 6.2832, spike]); } return o; }
+function blobPath(c, x, y, r, seed, fy) { const p = blobPts(seed); c.moveTo(x + r * p[0][1], y); for (let i = 0; i <= p.length; i++) { const q = p[i % p.length], a = q[0], rr = r * q[1]; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr * fy); } }
 function drawSplatsOld(c, sp, cut, camX, viewW) {   // v69 : les vieilles taches sont dessinees par lots (beaucoup moins d'appels)
   for (let pass = 0; pass < 3; pass++) {
     const k = pass === 0 ? 1.12 : pass === 1 ? 1 : 0.68;
@@ -982,19 +1001,11 @@ function drawSplatsOld(c, sp, cut, camX, viewW) {   // v69 : les vieilles taches
   }
 }
 function drawSplat(c, s) {
-  for (let pass = 0; pass < 3; pass++) {
-    const k = pass === 0 ? 1.12 : pass === 1 ? 1 : 0.68;
-    c.fillStyle = pass === 0 ? tc(64,4,10,.8) : pass === 1 ? tc(142,12,20,.87) : tc(179,18,27,.87);
-    ell(c, s.x - s.r * k, s.y - s.r * .45 * k, s.x + s.r * k, s.y + s.r * .45 * k);
-    for (let i = 0; i < 3; i++) {
-      const a = ((s.seed * 31 + i * 97) % 360) * 0.01745, rr = s.r * (0.35 + ((s.seed + i * 13) % 10) / 14) * k;
-      const px = s.x + Math.cos(a) * s.r * 1.1, py = s.y + Math.sin(a) * s.r * .5;
-      ell(c, px - rr * .5, py - rr * .25, px + rr * .5, py + rr * .25);
-    }
-  }
-  c.fillStyle = 'rgba(255,255,255,.4)'; ell(c, s.x - s.r * .45, s.y - s.r * .25, s.x - s.r * .1, s.y - s.r * .12);
+  const P = s.p || DEFP, FY = 0.45;
+  for (let pass = 0; pass < 3; pass++) { const k = pass === 0 ? 1.12 : pass === 1 ? 1 : 0.62; c.fillStyle = P[pass]; c.beginPath(); blobPath(c, s.x, s.y, s.r * k, s.seed, FY); c.fill(); }
+  c.fillStyle = P[1]; let z = (s.seed * 40503 + 7) >>> 0; const R = () => ((z = (z * 1664525 + 1013904223) >>> 0) / 4294967296), nd = 3 + (s.seed % 4);
+  for (let i = 0; i < nd; i++) { const a = R() * 6.2832, d = s.r * (1.3 + R() * 1.3), rr = s.r * (0.09 + R() * 0.14) + 0.6; c.beginPath(); c.ellipse(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d * FY, rr, rr * FY * 1.4, 0, 0, 7); c.fill(); }
 }
-
 function drawBoom(c, b) {
   if (b.t < 0) return;
   if (b.kind === 1) {
@@ -1097,21 +1108,9 @@ function drawWorld(c, g, camX, viewW) {
     for (let x = Math.floor(camX / 80) * 80; x < camX + viewW; x += 80) fr(c, x, GROUND_TOP - 30, x + 2, VIEW_H);
   }
   if (gI()) { if (R.persp) { try { drawGroundPersp(c, camX, viewW); } catch (e) { drawGroundImg(c, camX, viewW); } } else drawGroundImg(c, camX, viewW); }
-  drawWallSplats(c, camX, viewW); drawBaked(c, camX, viewW);
-  { const sp = g.splats, n = sp.length, cut = Math.max(0, n - 250); if (cut > 0) drawSplatsOld(c, sp, cut, camX, viewW);
-    for (let i = cut; i < n; i++) { const s = sp[i]; if (s.x > camX - 60 && s.x < camX + viewW + 60) drawSplat(c, s); } }
+  drawBaked(c, camX, viewW);
+  if (typeof NET !== 'undefined' && NET.role === 'guest') { for (const sp of g.splats) if (sp.x > camX - 70 && sp.x < camX + viewW + 70) drawSplat(c, sp); }
   if (typeof drawGooGround === 'function') drawGooGround(c, g, camX, viewW);
-  { const nw = performance.now() / 1000; for (let i = g.prints.length - 1; i >= 0; i--) { const q = g.prints[i]; if (!q.t) q.t = nw; if (nw - q.t > 150) g.prints.splice(i, 1); } }
-  { const nw = performance.now() / 1000; c.save(); c.scale(1, 0.5); c.lineCap = 'round'; c.lineJoin = 'round';   /* ecrase comme le plancher : la trainee est posee sur le sol */
-    const vis = [];
-    for (const f of g.prints) { if (f.x < camX - 40 || f.x > camX + viewW + 40) continue; f.al = Math.max(0, Math.min(1, f.a) * (1 - (nw - f.t) / 150)) * 0.88; vis.push(f); }
-    for (const f of vis) { const col = f.col ? (f.col === 'y' ? GC.y : f.col === 'v' ? GC.v : GC.b) : BLOOD_HEX; c.strokeStyle = col; c.fillStyle = col;
-      c.globalAlpha = f.al; if (f.prev) { c.lineWidth = 13; c.beginPath(); c.moveTo(f.prev.x, f.prev.y * 2); c.lineTo(f.x, f.y * 2); c.stroke(); } else { c.beginPath(); c.ellipse(f.x, f.y * 2, 6.5, 6.5, 0, 0, 7); c.fill(); } }
-    c.strokeStyle = '#fff'; c.lineWidth = 2.5;   /* reflet de flaque */
-    for (const f of vis) if (f.prev) { c.globalAlpha = f.al * 0.28; c.beginPath(); c.moveTo(f.prev.x, f.prev.y * 2 - 3); c.lineTo(f.x, f.y * 2 - 3); c.stroke(); }
-    c.strokeStyle = '#000'; c.lineWidth = 1.4;   /* bord sombre */
-    for (const f of vis) if (f.prev) { c.globalAlpha = f.al * 0.22; c.beginPath(); c.moveTo(f.prev.x, f.prev.y * 2 + 6); c.lineTo(f.x, f.y * 2 + 6); c.stroke(); }
-    c.restore(); c.globalAlpha = 1; }
   drawChunks(c, g);
   for (const cp of g.corpses) if (cp.x > camX - 80 && cp.x < camX + viewW + 80) drawFighter(c, cp, g.time);
   const all = g.enemies.concat([g.player]).sort((a, b) => a.y - b.y);
@@ -1187,7 +1186,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v80';
+const VERSION = 'v81';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1780,7 +1779,7 @@ function gooUpdate(g, dt) {
   // les passants qui marchent dedans etalent aussi
   { const sm = (e, pl) => { if (e.dead() || !e.moving || e.z > 2 || (e.inAir && e.inAir())) return; e.gD = (e.gD || 0) + dt * 70; if (e.gD < 6) return; e.gD = 0; e.gS = -(e.gS || 1);
       for (const s of g.stains) { if (Math.abs(s.x - e.x) < s.r + 4 && Math.abs(s.y - e.y) < s.r * 0.5 + 6) { e.gc = s.type === 'y' ? 'y' : 'b'; e.gw = 1; s.r0 = s.r0 || s.r; s.r = Math.min(s.r0 * 1.7, s.r * 1.06); s.t -= 1.2; break; } }
-      if (e.gw > 0.05) { e.gw -= 0.032; g.prints = g.prints || []; const pv = e.lpG && e.lpG.col === e.gc && Math.hypot(e.lpG.x - e.x, e.lpG.y - e.y) < 30 ? e.lpG : null; e.lpG = { x: e.x, y: e.y, a: e.gw + 0.25, s: 0, col: e.gc, prev: pv }; g.prints.push(e.lpG); if (g.prints.length > 1500) g.prints.shift(); } };
+      if (e.gw > 0.05) { e.gw -= 0.032; g.prints = g.prints || []; const pv = e.lpG && e.lpG.col === e.gc && Math.hypot(e.lpG.x - e.x, e.lpG.y - e.y) < 30 ? e.lpG : null; e.lpG = { x: e.x, y: e.y, a: e.gw + 0.25, s: 0, col: e.gc, prev: pv }; g.prints.push(e.lpG); bakePrint(e.lpG); if (g.prints.length > 40) g.prints.shift(); } };
     for (const e of g.enemies) sm(e); }
   // empreintes etalees quand le perso marche dans le marron / le jaune
   if (p.moving && !p.inAir()) {
@@ -1788,7 +1787,7 @@ function gooUpdate(g, dt) {
       p.gD = 0; p.gS = -(p.gS || 1);
       for (const s of g.stains) { if (Math.abs(s.x - p.x) < s.r + 4 && Math.abs(s.y - p.y) < s.r * 0.5 + 6) { p.gc = s.type === 'y' ? 'y' : 'b'; p.gw = 1; s.r0 = s.r0 || s.r; s.r = Math.min(s.r0 * 1.7, s.r * 1.06); break; } }
       if (g.vpud) for (const vp of g.vpud) { if (Math.abs(vp.x - p.x) < vp.r * 1.5 + 4 && Math.abs(vp.y - p.y) < vp.r * 0.6 + 6) { p.gc = 'v'; p.gw = 1; break; } }
-      if (p.gw > 0.05) { p.gw -= 0.032; g.prints = g.prints || []; const pv = p.lpG && p.lpG.col === p.gc && Math.hypot(p.lpG.x - p.x, p.lpG.y - p.y) < 30 ? p.lpG : null; p.lpG = { x: p.x, y: p.y, a: p.gw + 0.25, s: 0, col: p.gc, prev: pv }; g.prints.push(p.lpG); if (g.prints.length > 1500) g.prints.shift(); }
+      if (p.gw > 0.05) { p.gw -= 0.032; g.prints = g.prints || []; const pv = p.lpG && p.lpG.col === p.gc && Math.hypot(p.lpG.x - p.x, p.lpG.y - p.y) < 30 ? p.lpG : null; p.lpG = { x: p.x, y: p.y, a: p.gw + 0.25, s: 0, col: p.gc, prev: pv }; g.prints.push(p.lpG); bakePrint(p.lpG); if (g.prints.length > 40) g.prints.shift(); }
     }
   }
 }
