@@ -1226,7 +1226,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v104';
+const VERSION = 'v105';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -2469,8 +2469,9 @@ const frenMode = () => store.get('frenMode', 1);   // 0 aucun, 1 doux, 2 fort
   const rmx = () => Math.max(1.1, store.get('rateMax', 3));
   window.impactTick = function () {
     const now = performance.now(), gap = Math.max(0, now - pt) / 1000; pt = now;
-    pv = Math.max(0, pv - gap * 0.35); pv = Math.min(1, pv + 0.035 + 0.065 * Math.min(1, ((typeof game !== 'undefined' && game.kills) || 0) / 60));
-    const e = pv * pv * (3 - 2 * pv); window.HITRATE = 1 + e; playMyHit.combo = e * 100 * Math.min(1, 1 / (rmx() - 1)); playMyHit.last = now;
+    // v105 : chaque coup donne une montee AUDIBLE (lineaire, plus de lissage), maintenue 1 s, puis redescente douce (0.4/s) si on arrete de taper
+    const ex = Math.max(0, gap - 1.0); pv = Math.max(0, pv - ex * 0.4); pv = Math.min(1, pv + 0.05 + 0.10 * Math.min(1, ((typeof game !== 'undefined' && game.kills) || 0) / 60));
+    const e = pv; window.HITRATE = 1 + e; playMyHit.combo = e * 100 * Math.min(1, 1 / (rmx() - 1)); playMyHit.last = now;
   };
   playMyHit = function () {
     FREN.v = Math.min(1, FREN.v + 0.075);
