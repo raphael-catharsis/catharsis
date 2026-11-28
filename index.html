@@ -1253,7 +1253,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v112';
+const VERSION = 'v113';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1282,7 +1282,7 @@ function setGround(idx) { store.set('ground', idx); R.groundCover = idx === 100;
 { const gi = store.get('ground', -1); if (gi >= 0 && gi !== 100) R.groundImg = makeTexture(gi); if (gi === 100) { R.groundCover = true; const u = store.get('img_sol', null); if (u) loadImgFromURL(u).then(im => { if (im) R.groundImg = im; }); } }
 function fileToImage(file, maxD, removeBg) {
   return new Promise(ok => {
-    const fr = new FileReader(); fr.onload = () => loadImgFromURL(fr.result).then(im => {
+    const url = URL.createObjectURL(file); loadImgFromURL(url).then(im => { try { URL.revokeObjectURL(url); } catch (e) { }
       if (!im) return ok(null);
       const k = Math.min(1, maxD / Math.max(im.width, im.height)), w = Math.round(im.width * k), h = Math.round(im.height * k);
       const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.drawImage(im, 0, 0, w, h);
@@ -1296,7 +1296,7 @@ function fileToImage(file, maxD, removeBg) {
         x.putImageData(d, 0, 0);
       }
       ok(c);
-    }); fr.readAsDataURL(file);
+    });
   });
 }
 
@@ -1314,7 +1314,8 @@ function slider(label, v, fn) {
   const d = document.createElement('div'); d.className = 'row'; const l = document.createElement('label'); l.textContent = label + ' : ' + Math.round(v * 100) + '%';
   const s = document.createElement('input'); s.type = 'range'; s.min = 0; s.max = 100; s.value = Math.round(v * 100); s.oninput = () => { l.textContent = label + ' : ' + s.value + '%'; fn(s.value / 100); }; d.append(l, s); return d;
 }
-function pickFile(accept, cb) { const i = document.createElement('input'); i.type = 'file'; i.accept = accept; i.onchange = () => { if (i.files[0]) cb(i.files[0]); }; i.click(); }
+function pickFile(accept, cb) { const i = document.createElement('input'); i.type = 'file'; i.accept = accept; i.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;width:1px;height:1px'; document.body.appendChild(i);   /* iOS Safari : un input detache du DOM ne declenche pas toujours onchange */
+  let fired = false; const h = () => { const f = i.files && i.files[0]; if (!f || fired) return; fired = true; setTimeout(() => { try { i.remove(); } catch (e) { } }, 60000); cb(f); }; i.onchange = h; i.addEventListener('input', h); i.click(); }
 function askImage(slot) {
   const names = ['PERSO', 'ENNEMI', 'DECOR', '', 'ARME'];
   openPanel('Image : ' + names[slot], b => {
@@ -1695,7 +1696,7 @@ function openCutout(src) {
     const cv2 = document.createElement('canvas'); cv2.style.cssText = 'flex:1;min-height:0;width:100%;touch-action:none'; ov.append(bar, cv2);
     const hint = document.createElement('div'); hint.style.cssText = 'padding:4px 8px;font-size:12px;color:#bbb;background:#000'; hint.textContent = 'Dessine au doigt un contour autour de ce que tu gardes (le visage...). Le reste disparait. Relache pour fermer le contour.'; ov.appendChild(hint);
     document.body.appendChild(ov);
-    const x = cv2.getContext('2d'); let dx = 0, dy = 0, ds = 1, z = 1, panx = 0, pany = 0, lasso = false, ptrs = new Map(), pinch = null;
+    const x = cv2.getContext('2d'); let dx = 0, dy = 0, ds = 1, z = 1, panx = 0, pany = 0, lasso = true, ptrs = new Map(), pinch = null;
     function close() { ov.remove(); removeEventListener('resize', draw); paused = false; last = 0; }
     function path(c, P, ox, oy, k) { c.beginPath(); P.forEach((p, i) => i ? c.lineTo(ox + p[0] * k, oy + p[1] * k) : c.moveTo(ox + p[0] * k, oy + p[1] * k)); c.closePath(); }
     function draw() {
@@ -1717,7 +1718,7 @@ function openCutout(src) {
     }
     const toImg = e => { const r = cv2.getBoundingClientRect(); return [(e.clientX - r.left - dx) / ds, (e.clientY - r.top - dy) / ds]; };
     const HV = 'Zoom a deux doigts, deplace avec un doigt. Appuie sur LASSO pour detourer.', HL = 'Lasso actif: dessine un contour a un doigt (2 doigts = zoom). Relache pour fermer.';
-    hint.textContent = HV;
+    hint.textContent = HL; lb.textContent = 'LASSO: ON'; lb.style.background = '#E0A02B';
     const mid = () => { const a = [...ptrs.values()]; return { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2, d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) || 1 }; };
     const loc = e => { const r = cv2.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
     let panLast = null;
@@ -2368,7 +2369,7 @@ function pmTick(now) {   // appele a chaque image : detecte un PC lent (images >
     const u = store.get(d.imgSlot, null); if (u) { const im = new Image(); im.onload = () => { d.img = im; d.placeholder = false; }; im.src = u; } return d; });
   items.push(...wslots);
   window.weaponImgSet = (d, cv) => { d.img = cv; d.placeholder = false; try { store.set(d.imgSlot, cv.toDataURL('image/png')); } catch (e) { toast('Image trop grosse pour etre gardee'); } };
-  window.importWeaponImg = (d, cb) => pickFile('image/*', async f => { const c = await fileToImage(f, 320, true); if (!c) return; weaponImgSet(d, c); toast(d.name + ' : image importee'); if (cb) cb(); });
+  window.importWeaponImg = (d, cb) => pickFile('image/*', async f => { const c0 = await fileToImage(f, 600, false); if (!c0) { toast('Image illisible'); return; } const c = await cutEditor(c0, d.name); if (!c) return; weaponImgSet(d, c); toast(d.name + ' : image importee'); if (cb) cb(); });
   Game.prototype.dtypeHit = function (e, dir) {   // types de degats : tranchant = plaie + sang, contondant = gros recul, perforant = petits impacts
     const w = this.weapon, t = w && w.dtype; if (!t) return; const now = performance.now() / 1000; e.spots = e.spots || [];
     if (t === 'contondant') { e.knockVx = dir * 520; e.stagT = Math.max(e.stagT || 0, 0.45); e.lean = dir * 1.1; }
@@ -2886,6 +2887,60 @@ function critUpdate(g, dt) {
     }
   };
 })();
+
+/* v113 : editeur de detourage tactile (iPhone/Android). Baguette magique, gomme, pinceau de restauration, rotation, auto-fond. */
+function cutEditor(src, title) {
+  return new Promise(done0 => {
+    let done = done0; const W = src.width, H = src.height, orig = document.createElement('canvas'); orig.width = W; orig.height = H; orig.getContext('2d').drawImage(src, 0, 0);
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(orig, 0, 0);
+    let mode = 'wand', tol = 40, brush = 16, hist = [], busy = false;
+    const ov = document.createElement('div'); ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#1b1b1f;color:#fff;font:14px sans-serif;display:flex;flex-direction:column;align-items:center;touch-action:none;-webkit-user-select:none;user-select:none';
+    const ttl = document.createElement('div'); ttl.style.cssText = 'padding:8px 10px;font-weight:bold;text-align:center'; ttl.textContent = 'Detourer : ' + title + ' (pointe vers le haut)'; ov.appendChild(ttl);
+    const box = document.createElement('div'); box.style.cssText = 'flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center'; ov.appendChild(box);
+    cv.style.cssText = 'max-width:96vw;max-height:100%;object-fit:contain;touch-action:none;background:repeating-conic-gradient(#bbb 0% 25%,#eee 0% 50%) 50%/16px 16px;border:1px solid #666'; box.appendChild(cv);
+    const bar = document.createElement('div'); bar.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:8px;width:100%;box-sizing:border-box'; ov.appendChild(bar);
+    const mkb = (t, fn) => { const b = document.createElement('button'); b.textContent = t; b.style.cssText = 'padding:9px 10px;border-radius:8px;border:2px solid #888;background:#333;color:#fff;font:bold 13px sans-serif'; b.onclick = fn; bar.appendChild(b); return b; };
+    const modes = {}; const setMode = m => { mode = m; for (const k in modes) modes[k].style.borderColor = k === m ? '#4f4' : '#888'; hint.textContent = { wand: 'Touche le fond: la couleur proche disparait (regle la tolerance).', erase: 'Glisse le doigt pour effacer.', keep: 'Glisse le doigt pour retablir ce que tu as efface.' }[m]; };
+    modes.wand = mkb('Baguette', () => setMode('wand')); modes.erase = mkb('Gomme', () => setMode('erase')); modes.keep = mkb('Retablir', () => setMode('keep'));
+    const row = (lab, min, max, v, fn) => { const d = document.createElement('label'); d.style.cssText = 'display:flex;align-items:center;gap:4px;font-size:12px'; d.textContent = lab; const s = document.createElement('input'); s.type = 'range'; s.min = min; s.max = max; s.value = v; s.oninput = () => fn(+s.value); d.appendChild(s); bar.appendChild(d); };
+    row('Tolerance', 5, 150, tol, v => tol = v); row('Pinceau', 4, 60, brush, v => brush = v);
+    const hint = document.createElement('div'); hint.style.cssText = 'font-size:12px;color:#ccc;padding:0 10px;text-align:center'; ov.insertBefore(hint, bar);
+    const push = () => { try { hist.push(cx.getImageData(0, 0, cv.width, cv.height)); if (hist.length > 12) hist.shift(); } catch (e) { } };
+    mkb('Annuler', () => { const h = hist.pop(); if (h) cx.putImageData(h, 0, 0); });
+    mkb('Fond auto', () => { push(); autoBg(); });
+    mkb('Tourner 90', () => { push(); const t = document.createElement('canvas'); t.width = cv.height; t.height = cv.width; const g = t.getContext('2d'); g.translate(t.width / 2, t.height / 2); g.rotate(Math.PI / 2); g.drawImage(cv, -cv.width / 2, -cv.height / 2); const o2 = document.createElement('canvas'); o2.width = t.width; o2.height = t.height; const g2 = o2.getContext('2d'); g2.translate(t.width / 2, t.height / 2); g2.rotate(Math.PI / 2); g2.drawImage(orig, -orig.width / 2, -orig.height / 2); orig.width = o2.width; orig.height = o2.height; orig.getContext('2d').drawImage(o2, 0, 0); cv.width = t.width; cv.height = t.height; cx.drawImage(t, 0, 0); hist = []; });
+    mkb('Annuler import', () => { ov.remove(); done(null); });
+    const ok = mkb('VALIDER', () => { const out = finish(); ov.remove(); done(out); }); ok.style.background = '#2a6'; ok.style.borderColor = '#4f4';
+    function flood(x, y, T) {
+      const w = cv.width, h = cv.height, d = cx.getImageData(0, 0, w, h), px = d.data, i0 = (y * w + x) * 4; if (px[i0 + 3] === 0) return;
+      const r = px[i0], g = px[i0 + 1], b = px[i0 + 2], seen = new Uint8Array(w * h), st = [x, y], lim = T * 3;
+      while (st.length) { const Y = st.pop(), X = st.pop(); if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const k = Y * w + X; if (seen[k]) continue; seen[k] = 1; const i = k * 4; if (px[i + 3] === 0) { st.push(X + 1, Y, X - 1, Y, X, Y + 1, X, Y - 1); continue; } if (Math.abs(px[i] - r) + Math.abs(px[i + 1] - g) + Math.abs(px[i + 2] - b) > lim) continue; px[i + 3] = 0; st.push(X + 1, Y, X - 1, Y, X, Y + 1, X, Y - 1); }
+      cx.putImageData(d, 0, 0);
+    }
+    function autoBg() {
+      const w = cv.width, h = cv.height, d = cx.getImageData(0, 0, w, h), px = d.data, cs = [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]]; let r = 0, g = 0, b = 0; cs.forEach(p => { const i = (p[1] * w + p[0]) * 4; r += px[i]; g += px[i + 1]; b += px[i + 2]; }); r /= 4; g /= 4; b /= 4;
+      const seen = new Uint8Array(w * h), st = []; for (let X = 0; X < w; X++) st.push(X, 0, X, h - 1); for (let Y = 0; Y < h; Y++) st.push(0, Y, w - 1, Y);
+      while (st.length) { const Y = st.pop(), X = st.pop(); if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const k = Y * w + X; if (seen[k]) continue; const i = k * 4; if (Math.abs(px[i] - r) + Math.abs(px[i + 1] - g) + Math.abs(px[i + 2] - b) > tol * 3) continue; seen[k] = 1; px[i + 3] = 0; st.push(X + 1, Y, X - 1, Y, X, Y + 1, X, Y - 1); }
+      cx.putImageData(d, 0, 0);
+    }
+    const pos = e => { const r = cv.getBoundingClientRect(), k = Math.min(r.width / cv.width, r.height / cv.height), ox = (r.width - cv.width * k) / 2, oy = (r.height - cv.height * k) / 2; return { x: Math.round((e.clientX - r.left - ox) / k), y: Math.round((e.clientY - r.top - oy) / k), k }; };
+    const paint = (p) => { const rad = brush / p.k * 0.5 * 1.0; if (mode === 'erase') { cx.save(); cx.globalCompositeOperation = 'destination-out'; cx.beginPath(); cx.arc(p.x, p.y, rad, 0, 7); cx.fill(); cx.restore(); } else { cx.save(); cx.beginPath(); cx.arc(p.x, p.y, rad, 0, 7); cx.clip(); cx.clearRect(p.x - rad, p.y - rad, rad * 2, rad * 2); cx.drawImage(orig, 0, 0); cx.restore(); } };
+    let down = false, moved = false;
+    cv.addEventListener('pointerdown', e => { e.preventDefault(); const p = pos(e); if (p.x < 0 || p.y < 0 || p.x >= cv.width || p.y >= cv.height) return; try { cv.setPointerCapture(e.pointerId); } catch (x) { } push(); down = true; moved = false; if (mode === 'wand') { if (!busy) { busy = true; try { flood(p.x, p.y, tol); } finally { busy = false; } } } else paint(p); });
+    cv.addEventListener('pointermove', e => { if (!down || mode === 'wand') return; e.preventDefault(); paint(pos(e)); });
+    const up = () => { down = false; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    function finish() {   // recadre sur l'objet, lisse le bord, taille max 320
+      const w = cv.width, h = cv.height, d = cx.getImageData(0, 0, w, h).data; let x0 = w, y0 = h, x1 = -1, y1 = -1;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 12) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (x1 < 0) { toast('Tout est efface : image gardee entiere'); x0 = 0; y0 = 0; x1 = w - 1; y1 = h - 1; }
+      const cw = x1 - x0 + 1, ch = y1 - y0 + 1, k = Math.min(1, 320 / Math.max(cw, ch)), o = document.createElement('canvas'); o.width = Math.max(1, Math.round(cw * k)); o.height = Math.max(1, Math.round(ch * k));
+      const g = o.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(cv, x0, y0, cw, ch, 0, 0, o.width, o.height); return o;
+    }
+    const wasP = paused; paused = true; const fin = done; done = v => { paused = wasP; last = 0; fin(v); };
+    document.body.appendChild(ov); setMode('wand'); if (window.__cutAuto) { push(); autoBg(); }
+    window.__cutCv = cv;
+  });
+}
 
 
 </script></body></html>
