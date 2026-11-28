@@ -1223,7 +1223,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v93';
+const VERSION = 'v94';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -2438,7 +2438,17 @@ const frenMode = () => store.get('frenMode', 1);   // 0 aucun, 1 doux, 2 fort
 {
   const pmh = playMyHit;
   // v93 : son d'attaque = exactement celui d'avant v89 (pitch par cadence, sans reverb ni volume modifie); la jauge ne sert que pour les effets visuels / bots
-  playMyHit = function () { FREN.v = Math.min(1, FREN.v + 0.075); return pmh.apply(this, arguments); };
+  // v94 : pitch continu: monte a chaque coup, redescend en glissando (~1,3 s) a l'arret; pas de reverb, pas de volume modifie
+  let pv = 0, pt = 0;
+  playMyHit = function () {
+    FREN.v = Math.min(1, FREN.v + 0.075);
+    const now = performance.now(), el = Math.max(0, now - pt) / 1300; pt = now;
+    pv = Math.max(0, pv - el); pv = Math.min(1, pv + 0.035);
+    const e = pv * pv * (3 - 2 * pv); playMyHit.combo = e * 100; playMyHit.last = now;
+    const r = pmh.apply(this, arguments);
+    try { if (myHitSrc && Snd.ctx) { const pr = myHitSrc.playbackRate, t = Snd.ctx.currentTime, v = pr.value; pr.cancelScheduledValues(t); pr.setValueAtTime(v, t); pr.linearRampToValueAtTime(1, t + 1.3 * pv + 0.2); } } catch (x) { }
+    return r;
+  };
   const gv = Snd.sfxVol; void gv;
   const oUpd = Game.prototype.update; FREN.k0 = 0; FREN.ks = 0;
   Game.prototype.update = function (dt) { FREN.v = Math.max(0, FREN.v - dt * 0.5); if (FREN.v === 0) FREN.ks = 0; try { frenFx(dt); } catch (e) { window.__fenErr = e; } const r = oUpd.call(this, dt); const k = this.kills || 0; if (k > FREN.k0) { for (let i = FREN.k0; i < k && i < FREN.k0 + 3; i++) { try { frenImpact(); if (FREN.v >= 0.4) frenReward(); } catch (e) { window.__fenErr = e; } } } try { frenTunnel(dt); } catch (e) { window.__fenErr = e; } FREN.k0 = k; return r; };
