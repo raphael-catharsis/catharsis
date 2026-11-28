@@ -408,7 +408,7 @@ class Game {
     this.spawnTick(dt);
     if (this.player.dead()) {
       this.streak = 0; this.streakTier = 0;
-      { this.player.hp = C.PLAYER_HP; this.player.hurtTimer = 1.5; this.player.holes = []; Object.assign(this.player, { stains: [], bruises: [], zoneHits: [0, 0, 0], hitN: 0, peel: null, spots: [], tint: null, tintA: 0, gw: 0, hurtTimer: 1.5 }); this.hurtFlash = 0; this.bloodLevel = 0; }   /* pas de game over pour l'instant */
+      this.reset(); this.goo = []; this.stains = []; this.bottles = []; this.foods = []; this.violenceT = 0; if (typeof GOO !== 'undefined') { GOO.gauge = 0.5; GOO.poo = 0.6; GOO.held = false; } if (typeof DANCE !== 'undefined') DANCE.members = []; this.notice = 'ON REPART A ZERO'; this.noticeT = 2.5; return;
     }
   }
   spawnTick(dt) {
@@ -1064,7 +1064,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v54';
+const VERSION = 'v55';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
