@@ -1188,7 +1188,7 @@ function drawWorld(c, g, camX, viewW) {
   else {
     c.fillStyle = '#7EC8E3'; fr(c, camX, -TOPX, camX + viewW, 150); c.fillStyle = '#A8DCEF'; fr(c, camX, 150, camX + viewW, GROUND_TOP - 30);
     c.fillStyle = '#5FA777'; const off = camX * 0.5;
-    for (let i = -1; i < viewW / 260 + 3; i++) { const hx = camX + i * 260 - (off % 260); ell(c, hx, GROUND_TOP - 120, hx + 340, GROUND_TOP + 60); }
+    if (!R.groundImg) for (let i = -1; i < viewW / 260 + 3; i++) { const hx = camX + i * 260 - (off % 260); ell(c, hx, GROUND_TOP - 120, hx + 340, GROUND_TOP + 60); }
     c.fillStyle = '#C9A66B'; fr(c, camX, GROUND_TOP - 30, camX + viewW, VIEW_H); c.fillStyle = '#B8935A';
     for (let y = GROUND_TOP; y < VIEW_H; y += 35) fr(c, camX, y, camX + viewW, y + 2);
     for (let x = Math.floor(camX / 80) * 80; x < camX + viewW; x += 80) fr(c, x, GROUND_TOP - 30, x + 2, VIEW_H);
@@ -1196,7 +1196,7 @@ function drawWorld(c, g, camX, viewW) {
   if (R.groundCover && gI()) drawGroundFull(c, camX, viewW);   /* v131 : sol importe = une seule image en grand, ratio conserve, recadree pour couvrir sol + mur, sans mosaique ni perspective */
   else if (R.userTex && gI()) drawUserTex(c, camX, viewW);   /* v132 : texture importee = taille d'origine (x echelle choisie), repetee en carrelage, sans perspective ni reduction */
   else if (gI()) { if (R.persp) { try { drawGroundPersp(c, camX, viewW); } catch (e) { drawGroundImg(c, camX, viewW); } } else drawGroundImg(c, camX, viewW); }
-  if (!R.bgImg && !(R.groundCover && gI()) && !(R.userTex && gI())) drawBackWall(c, camX, viewW);
+  if (!R.bgImg && !R.groundImg) drawBackWall(c, camX, viewW);
   drawBaked(c, camX, viewW);
   if (typeof drawGooGround === 'function') drawGooGround(c, g, camX, viewW);
   for (const fn of GROUND_LAYERS) { try { fn(c, g, camX, viewW); } catch (e) { } }
@@ -1279,7 +1279,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v132';
+const VERSION = 'v133';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
