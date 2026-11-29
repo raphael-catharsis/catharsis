@@ -894,6 +894,28 @@ function drawForkBehind(c, f, t, lunge, bob, img) {   // repere local du perso (
   const hh = 74, ww = hh * w.img.naturalWidth / w.img.naturalHeight, tk = t >= 0 ? Math.sin(Math.min(1, t * 1.3) * Math.PI) : 0;
   c.save(); c.translate(12 + 30 * tk - (img ? lunge : 0), -36 + (img ? bob : 0)); c.rotate(Math.PI / 2); c.drawImage(w.img, -ww / 2, -hh * 0.85, ww, hh); c.restore();
 }
+/* v142 : armes sans PNG (M16 ancien, KALACHNIKOV) dessinees en formes lissees (plus de blocs carres). Meme taille et meme emplacement que l'ancien dessin en blocs. */
+function smoothGun(c, d, px, ox, oy, flat) {
+  if (!d || (d.name !== 'M16' && d.name !== 'KALACHNIKOV') || d.img) return false;
+  const ak = d.name === 'KALACHNIKOV', M = flat || '#3A3A40', D = flat || '#26262B', W = flat || '#8A5A2B', L = flat || '#55555C';
+  c.save(); c.translate(ox, oy); c.scale(px, px); c.lineJoin = 'round'; c.lineCap = 'round'; c.lineWidth = 0.55; c.strokeStyle = '#000';
+  const rr = (x, y, w, h, r, col) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); c.fillStyle = col; c.fill(); c.stroke(); };
+  const poly = (pts, col) => { c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]); c.closePath(); c.fillStyle = col; c.fill(); c.stroke(); };
+  if (!ak) {
+    poly([[0, 1], [4.8, 1.2], [4.8, 3.1], [0, 3.6]], D);
+    rr(13.2, 1.2, 6.6, 1, 0.45, L); rr(17.5, 0.2, 0.9, 1.4, 0.3, L);
+    rr(4.4, 0.9, 9.4, 2.4, 0.7, M); rr(6.4, 0, 3.6, 1.2, 0.55, M); rr(11.4, 0.9, 3.6, 2.5, 0.7, D);
+    c.beginPath(); c.moveTo(5.6, 3.2); c.quadraticCurveTo(5.2, 5.2, 6.6, 6.2); c.lineTo(8.2, 5.9); c.quadraticCurveTo(7.2, 4.8, 7.6, 3.2); c.closePath(); c.fillStyle = D; c.fill(); c.stroke();
+    poly([[9.6, 3.2], [11, 3.2], [10.6, 5.4], [9.2, 5.4]], D);
+  } else {
+    poly([[0, 1.1], [5, 1.2], [5, 3.2], [2.2, 4.2], [0, 4.2]], W);
+    rr(10, 0.5, 5.6, 0.7, 0.3, L); rr(13.8, 1.3, 5.8, 1, 0.45, L); rr(18, 0.2, 0.9, 1.4, 0.3, L);
+    rr(4.8, 0.9, 5.4, 2.5, 0.5, M); rr(10, 1.1, 4.2, 2.2, 0.8, W);
+    c.beginPath(); c.moveTo(7.8, 3.3); c.quadraticCurveTo(8.2, 6.2, 10.6, 7.6); c.lineTo(12.2, 7); c.quadraticCurveTo(10.6, 5.2, 10.4, 3.3); c.closePath(); c.fillStyle = D; c.fill(); c.stroke();
+    poly([[5.2, 3.3], [6.8, 3.3], [6.2, 6], [4.6, 5.8]], W);
+  }
+  c.restore(); return true;
+}
 function drawWeapon(c, f, bx, by, t) {
   const w = curGame && curGame.weapon; if (!w || f.isEnemy || f.dead()) return;
   const lean = f.facing, armLen = t >= 0 ? 14 + 30 * Math.sin(Math.min(1, t * 1.3) * Math.PI) : 14;
@@ -904,6 +926,7 @@ function drawWeapon(c, f, bx, by, t) {
     if (w.pist && w.img && w.img.naturalWidth) { const hh = 34, ww = hh * w.img.naturalWidth / w.img.naturalHeight; c.save(); c.scale(-1, 1); c.drawImage(w.img, -ww * 0.8, -hh * 0.62, ww, hh); c.restore(); c.translate(-14, 0); }   /* v127 : l'image a le canon a gauche -> on la retourne */
     else if (w.m16r && w.img && w.img.naturalWidth) { const hh = 26, ww = hh * w.img.naturalWidth / w.img.naturalHeight; c.drawImage(w.img, -ww * 0.3, -hh * 0.62, ww, hh); c.translate(18, 0); }
     else if (R.weaponImg) { const hh = 36 * R.weaponScale, ww = hh * R.weaponImg.width / R.weaponImg.height; c.drawImage(R.weaponImg, -ww * 0.25, -hh * 0.6, ww, hh); }
+    else if (smoothGun(c, w, 3.2, -6 * 3.2, -2 * 3.2)) { }
     else { const rows = SHAPES[w.shape], px = 3.2; for (let y = 0; y < rows.length; y++) for (let x = 0; x < rows[y].length; x++) { const cc = weaponCol(rows[y][x], w); if (cc < 0) continue; const ox = -6 * px + x * px, oy = (y - 2) * px; c.fillStyle = '#000'; fr(c, ox - .5, oy - .5, ox + px + .5, oy + px + .5); c.fillStyle = col(cc); fr(c, ox, oy, ox + px, oy + px); } }
     if (curGame.flash > 0) { c.fillStyle = '#FFF2A0'; circ(c, 15 * 3.2, -3, 8); c.fillStyle = '#FF8A1A'; circ(c, 15 * 3.2 + 4, -3, 5); c.fillStyle = '#fff'; fr(c, 15 * 3.2 + 6, -4, 15 * 3.2 + 22, -2); }
     c.restore(); return;
@@ -1295,7 +1318,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v141';
+const VERSION = 'v142';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1564,6 +1587,7 @@ function drawWeaponBar(c) {
     if (!d) { c.fillStyle = '#F2C79B'; c.beginPath(); c.arc(cx, cy, barH * .2, 0, 7); c.fill(); }
     else if (locked) pixText(c, tokOff() ? '?' : String(d.unlock), cx, cy + barH * .1, barH * .3, (!d.placeholder && (game.tokens || 0) >= d.unlock) ? '#FFE04A' : '#fff', 'center');
     else if (d.img && d.img.naturalWidth) { let hh = barH * .8, ww = hh * d.img.naturalWidth / d.img.naturalHeight; if (ww > barCell * .84) { ww = barCell * .84; hh = ww * d.img.naturalHeight / d.img.naturalWidth; } if (d.pist) { c.save(); c.translate(cx, cy); c.scale(-1, 1); c.drawImage(d.img, -ww / 2, -hh / 2, ww, hh); c.restore(); } else c.drawImage(d.img, cx - ww / 2, cy - hh / 2, ww, hh); }
+    else if (smoothGun(c, d, Math.min(barH * .72 / SHAPES[d.shape].length, barCell * .7 / SHAPES[d.shape][0].length), cx - SHAPES[d.shape][0].length * Math.min(barH * .72 / SHAPES[d.shape].length, barCell * .7 / SHAPES[d.shape][0].length) / 2, cy - SHAPES[d.shape].length * Math.min(barH * .72 / SHAPES[d.shape].length, barCell * .7 / SHAPES[d.shape][0].length) / 2, ok ? null : '#444')) { }
     else {
       const rows = SHAPES[d.shape], cols = rows[0].length, u = Math.min(barH * .72 / rows.length, barCell * .7 / cols);
       for (let y = 0; y < rows.length; y++) for (let x = 0; x < cols; x++) { const cc = weaponCol(rows[y][x], d); if (cc < 0) continue; c.fillStyle = ok ? col(cc) : '#444'; c.fillRect(cx - cols * u / 2 + x * u, cy - rows.length * u / 2 + y * u, u + .5, u + .5); }
@@ -2890,6 +2914,10 @@ function critUpdate(g, dt) {
   for (let i = A.length - 1; i >= 0; i--) {
     const a = A[i]; a.ph += dt * (a.eat ? 9 : 14); a.eat = 0; if (!a.te) { a.cl = undefined; if (a.cy) { a.cy *= 0.8; if (a.cy < 0.5) a.cy = 0; } }
     if (a.te) { const e = a.te; if (!e || e.dead() || !e.spots || !e.spots.some(s => s.type === 'b') || g.enemies.indexOf(e) < 0) { a.te = null; } else { const dx = e.x - a.x, dy = e.y - a.y, d = Math.hypot(dx, dy); if (d > 14) { const m = Math.min(150 * dt, d); a.x += dx / d * m; a.y += dy / d * m; if (Math.abs(dx) > 2) a.face = dx > 0 ? 1 : -1; } else { a.eat = 1; if (a.k === 1) { if (a.cl === undefined) a.cl = Math.random() < 0.5 ? 1 : 0; a.cy = (a.cy || 0) + ((a.cl ? 16 + (a.id % 3) * 14 : 0) - (a.cy || 0)) * Math.min(1, dt * 6); } a.bt -= dt; if (a.bt <= 0) { a.bt = 0.5; const j = e.spots.findIndex(s => s.type === 'b'); if (j >= 0) e.spots.splice(j, 1); a.eaten = (a.eaten || 0) + 1; if (a.eaten >= 6) { a.te = null; a.wait = 99; } } } continue; } }
+    if (!a.te && a.wait < 90 && ((a.fT = (a.fT || 0) - dt) <= 0)) {   // v142 : parfois, suit un personnage tache d'excrement (max 3 suiveurs par personnage)
+      a.fT = 1.5 + Math.random() * 2;
+      if (Math.random() < 0.4) { let be = null, bd2 = 560; for (const e of g.enemies) { if (e.dead() || !e.spots || !e.spots.some(s => s.type === 'b')) continue; const d2 = Math.abs(e.x - a.x) + Math.abs(e.y - a.y); if (d2 < bd2 && A.filter(q => q.te === e).length < 3) { bd2 = d2; be = e; } } if (be) { a.te = be; a.eaten = 0; a.bt = 0.5; continue; } }
+    }
     let best = null, bd = 1e9; for (const s of (a.k === 1 && g.stains ? poo.concat(g.stains.filter(q => q.type === 'y' && q.r >= 4)) : poo)) { const d = (Math.abs(s.x - a.x) + Math.abs(s.y - a.y) * 2) * (s.type === 'y' ? 2.3 : 1); if (d < bd) { bd = d; best = s; } }
     if (!best || bd > 1400) { a.wait += dt; a.x += a.face * 60 * dt; if (a.wait > 6 || Math.abs(a.x - p.x) > 1100) A.splice(i, 1); continue; }
     a.wait = 0; const off = ((a.id % 5) - 2) * (5 + best.r * 0.25), tx = best.x + off, ty = best.y + ((a.id % 3) - 1) * 3, dx = tx - a.x, dy = ty - a.y, d = Math.hypot(dx, dy), sp = (a.k ? 150 : 105) * dt;
@@ -3551,12 +3579,14 @@ function chestLoot(g, c) {
   const items = ARSENAL.items, r = Math.random(); let l = null;
   if (r < 0.5) {
     const pool = []; items.forEach((d, i) => { if (d.fixed0 || d.placeholder) return; pool.push(i); });
-    const m16 = items.findIndex(d => d.m16r), i = (m16 >= 0 && Math.random() < 0.35) ? m16 : pool[Math.floor(Math.random() * pool.length)];
+    const m16 = items.findIndex(d => d.m16r); let i = (m16 >= 0 && Math.random() < 0.35) ? m16 : pool[Math.floor(Math.random() * pool.length)];
+    if (i != null && i >= 0 && items[i].name === 'M16' && !items[i].m16r && m16 >= 0) i = m16;   // v142 : le M16 de base = l'image PNG, jamais le dessin pixel
     if (i != null && i >= 0) l = { kind: 'w', i, x: c.x, y: c.y, col: '#FFD24A' };
   }
   if (!l) l = r < 0.8 ? { kind: 'h', x: c.x, y: c.y, col: '#E53935' } : { kind: 't', x: c.x, y: c.y, col: '#4FC3F7' };
   l.age = 0; g.loot.push(l); if (g.loot.length > CH.MAXL) g.loot.shift();
 }
+{ const eq0 = Game.prototype.equip; Game.prototype.equip = function (d) { if (d && d.name === 'M16' && !d.m16r) { const r = ARSENAL.items.find(x => x.m16r); if (r) d = r; } return eq0.call(this, d); }; }   // v142
 function lootTake(g, l) {
   const p = g.player; g.pickFlash = 0.22; g.pickCol = l.col || '#fff';
   if (l.kind === 'w') { const d = ARSENAL.items[l.i]; g.found[l.i] = true; g.equip(d); const m = magOf(d); if (m) { g.magN = g.magN || {}; g.magN[d.name] = m[0]; g.reloadT = 0; } g.notice = 'ARME TROUVEE : ' + d.name + (m ? '  (chargeur ' + m[0] + ')' : ''); g.noticeT = 3; }
@@ -3584,7 +3614,7 @@ function drawChests(c, g, camX, viewW, part) {
     c.save(); c.globalAlpha = 0.25 + 0.2 * pu; c.fillStyle = l.col; c.beginPath(); c.arc(x, y, 30 + 6 * pu, 0, 7); c.fill(); c.globalAlpha = 0.9; c.strokeStyle = l.col; c.lineWidth = 2.5; c.beginPath(); c.arc(x, y, 24 + 4 * pu, 0, 7); c.stroke();
     for (let q = 0; q < 4; q++) { const a = t * 2 + q * 1.57; c.fillStyle = '#fff'; c.fillRect(x + Math.cos(a) * 27 - 1.5, y + Math.sin(a) * 27 - 1.5, 3, 3); }
     c.globalAlpha = 1;
-    if (l.kind === 'w') { const d = ARSENAL.items[l.i]; if (d.img && d.img.naturalWidth) { const hh = d.m16r ? 22 : 26, ww = hh * d.img.naturalWidth / d.img.naturalHeight; c.save(); c.translate(x, y); if (d.pist) c.scale(-1, 1); c.drawImage(d.img, -ww / 2, -hh / 2, ww, hh); c.restore(); } else { c.fillStyle = '#222'; c.fillRect(x - 16, y - 4, 32, 8); c.fillStyle = l.col; c.fillRect(x - 16, y - 4, 10, 8); } }
+    if (l.kind === 'w') { const d = ARSENAL.items[l.i]; if (d.img && d.img.naturalWidth) { const hh = d.m16r ? 22 : 26, ww = hh * d.img.naturalWidth / d.img.naturalHeight; c.save(); c.translate(x, y); if (d.pist) c.scale(-1, 1); c.drawImage(d.img, -ww / 2, -hh / 2, ww, hh); c.restore(); } else if (smoothGun(c, d, 1.6, x - 16, y - 6)) { } else { c.fillStyle = '#222'; c.fillRect(x - 16, y - 4, 32, 8); c.fillStyle = l.col; c.fillRect(x - 16, y - 4, 10, 8); } }
     else if (l.kind === 'h') { c.fillStyle = '#fff'; c.fillRect(x - 3, y - 10, 6, 20); c.fillRect(x - 10, y - 3, 20, 6); c.fillStyle = '#E53935'; c.fillRect(x - 2, y - 9, 4, 18); c.fillRect(x - 9, y - 2, 18, 4); }
     else { c.fillStyle = '#000'; c.beginPath(); c.arc(x, y, 11, 0, 7); c.fill(); c.fillStyle = '#FFC107'; c.beginPath(); c.arc(x, y, 9, 0, 7); c.fill(); c.fillStyle = '#B8860B'; c.fillRect(x - 1.5, y - 5, 3, 10); }
     c.restore();
