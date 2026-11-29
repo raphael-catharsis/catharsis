@@ -1318,7 +1318,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v153';
+const VERSION = 'v154';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -4336,7 +4336,7 @@ const GLB = { url: 'https://catharsis-jeu-default-rtdb.firebaseio.com', best: nu
 /* v151 : NOUVEAU mode en ligne, simple : tous les joueurs d'une salle se voient sur la meme carte (positions synchronisees via Firebase, sans PeerJS, sans hote). Le reste du jeu (ennemis, score) reste local a chaque joueur. L'ancien mode P2P n'est plus accessible. */
 (function () {
   const DB = 'https://catharsis-jeu-default-rtdb.firebaseio.com', MAXP = 8;
-  const MP = { room: null, pid: '', others: {}, off: null, lastN: 1, tmr: [] };
+  const MP = { room: null, pid: '', others: {}, off: null, lastN: 1, tmr: [], pvp: 0, ht: null, hn: 0, lk: '', ls: 0 };
   const rid = n => { const a = 'abcdefghjkmnpqrstuvwxyz23456789'; let s = ''; for (let i = 0; i < n; i++) s += a[Math.floor(Math.random() * a.length)]; return s; };
   MP.pid = rid(8);
   const nm = () => { try { return (window.cathName ? window.cathName() : 'Joueur') || 'Joueur'; } catch (e) { return 'Joueur'; } };
@@ -4365,11 +4365,11 @@ const GLB = { url: 'https://catharsis-jeu-default-rtdb.firebaseio.com', best: nu
   function mine() {
     const g = G(); if (!g || !g.player || title) return null;
     const p = g.player, r = v => Math.round(v * 10) / 10;
-    return { x: r(p.x), y: r(p.y), z: r(p.z || 0), f: p.facing < 0 ? -1 : 1, m: p.moving ? 1 : 0, a: p.attackTimer > 0 ? 1 : 0, d: (p.dead() || g.gameOver) ? 1 : 0, n: nm(), t: { '.sv': 'timestamp' } };
+    const b = { x: r(p.x), y: r(p.y), z: r(p.z || 0), f: p.facing < 0 ? -1 : 1, m: p.moving ? 1 : 0, a: p.attackTimer > 0 ? 1 : 0, d: (p.dead() || g.gameOver) ? 1 : 0, n: nm(), t: { '.sv': 'timestamp' } }; b.v = MP.pvp ? 1 : 0; if (MP.ht) { b.ht = MP.ht; b.hn = MP.hn; } return b;
   }
   let sending = false;
   async function send() {
-    if (!MP.room || sending) return; const b = mine(); if (!b) return; sending = true;
+    if (!MP.room || sending) return; const b = mine(); if (!b) return; const lk = JSON.stringify(b, (k, v) => k === 't' ? 0 : v), nowT = Date.now(); if (lk === MP.lk && nowT - MP.ls < 1500) return; MP.lk = lk; MP.ls = nowT; sending = true;   /* v154 : n'ecrit que si l'etat change (ou toutes les 1,5 s) : moins d'ecritures */
     try { await fetch(DB + '/mp/' + MP.room + '/' + MP.pid + '.json', { method: 'PUT', body: JSON.stringify(b) }); } catch (e) { } sending = false;
   }
   let polling = false;
@@ -4395,7 +4395,7 @@ const GLB = { url: 'https://catharsis-jeu-default-rtdb.firebaseio.com', best: nu
     if (MP.room) leave(true);
     MP.room = room; MP.others = {}; MP.lastN = 1;
     try { const g = G(); if (g && !title) g.reset(); } catch (e) { }   // meme depart pour tout le monde : la partie repart de zero
-    send(); poll(); MP.tmr = [setInterval(send, 200), setInterval(poll, 300)]; label(); setMsg('Connecté à la salle ' + room.toUpperCase() + '. Le code à partager : ' + room.toUpperCase()); refresh();
+    send(); poll(); MP.tmr = [setInterval(send, 150), setInterval(poll, 250)]; label(); setMsg('Connecté à la salle ' + room.toUpperCase() + '. Le code à partager : ' + room.toUpperCase()); refresh();
   }
   function leave(silent) {
     if (!MP.room) return; try { fetch(DB + '/mp/' + MP.room + '/' + MP.pid + '.json', { method: 'DELETE', keepalive: true }).catch(() => { }); } catch (e) { }
@@ -4433,7 +4433,7 @@ const GLB = { url: 'https://catharsis-jeu-default-rtdb.firebaseio.com', best: nu
         if (gh.x < camX - 120 || gh.x > camX + viewW + 120) continue;
         c.save(); c.strokeStyle = gh.col; c.lineWidth = 3; c.beginPath(); c.ellipse(gh.x, gh.y, 26, 8, 0, 0, 7); c.stroke(); c.restore();
         { const w0 = g.weapon, sk = R.playerImg; g.weapon = null; R.playerImg = null; try { drawFighter(c, gh, g.time); } finally { g.weapon = w0; R.playerImg = sk; } }   // v153 : les autres joueurs n'ont ni ton arme ni ton skin
-        c.save(); c.font = 'bold 13px sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = '#000'; c.fillStyle = gh.col; const ty = gh.y - (gh.z || 0) - 118; c.strokeText(e.n, gh.x, ty); c.fillText(e.n, gh.x, ty); c.restore();
+        c.save(); c.font = 'bold 13px sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = '#000'; c.fillStyle = gh.col; const ty = gh.y - (gh.z || 0) - 118; const nn = e.n + (e.v === 1 ? ' [PVP]' : ''); c.strokeText(nn, gh.x, ty); c.fillText(nn, gh.x, ty); c.restore();
       }
       for (const p of Object.keys(ghosts)) if (!MP.others[p]) delete ghosts[p];
     } catch (er) { }
@@ -4469,7 +4469,7 @@ const GLB = { url: 'https://catharsis-jeu-default-rtdb.firebaseio.com', best: nu
   document.getElementById('mpX').onclick = () => { box.style.display = 'none'; };
   if (btn) btn.onclick = () => { box.style.display = 'flex'; label(); refresh(); };
   setInterval(refresh, 4000);
-  window.MPNET = MP; label();
+  MP.send = send; MP.ghosts = ghosts; window.MPNET = MP; label();
 })();
 
 /* v152 : un ennemi mort au sol est inerte : plus de degats, et taper dessus fait un impact sourd et mou de cadavre (au lieu du son normal). L'effet visuel (sang) n'est pas touche. Garde ajoutee tout a la fin, sans changer le reste. */
@@ -4502,6 +4502,75 @@ const GLB = { url: 'https://catharsis-jeu-default-rtdb.firebaseio.com', best: nu
   try { const pp = pistPlay; pistPlay = function (k) { if (k === 'impacts' && muted()) return; return pp.apply(this, arguments); }; } catch (x) { }
   try { const gs = gooSnd; gooSnd = function (k) { if (k === 'hit' && muted()) return; return gs.apply(this, arguments); }; } catch (x) { }
   window.DEADSAFE = DS;
+})();
+/* v154 : mode en ligne, joueur contre joueur. Bouton PVP (OFF par defaut) : ON = tu peux frapper / tirer sur les autres joueurs PVP et recevoir des degats ; OFF = personne ne peut te toucher et tu ne touches personne. Un coup = 1 PV (comme un coup d'ennemi). Le touche est detecte chez le tireur et envoye (une seule ecriture) a la victime via son propre noeud Firebase (champs ht/hn). */
+(function () {
+  const M = window.MPNET; if (!M) return;
+  M.pvp = 0; M.hn = 0; M.ht = null;
+  const G = () => (typeof game !== 'undefined' ? game : null);
+  const btn = document.createElement('button'); btn.id = 'pvpBtn';
+  btn.style.cssText = 'position:fixed;top:152px;left:6px;z-index:6;font:bold 11px sans-serif;padding:4px 10px;color:#fff;border-radius:12px;opacity:.92;display:none;touch-action:manipulation';
+  function paint() { btn.textContent = M.pvp ? 'PVP : ON' : 'PVP : OFF'; btn.style.background = M.pvp ? 'rgba(200,30,30,.9)' : 'rgba(40,40,40,.85)'; btn.style.border = M.pvp ? '1px solid #ff8a8a' : '1px solid #888'; }
+  paint(); document.body.appendChild(btn);
+  const stop = e => e.stopPropagation();
+  for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'keydown', 'keyup']) btn.addEventListener(ev, stop);
+  btn.onclick = () => { M.pvp = M.pvp ? 0 : 1; paint(); try { toast(M.pvp ? 'PVP activé : tu peux être touché' : 'PVP désactivé : personne ne peut te toucher'); } catch (e) { } if (M.send) M.send(); };
+  let room = null, seen = {}, prevDone = false;
+  function targets() {
+    const out = [], t = performance.now();
+    for (const pid of Object.keys(M.others)) {
+      const o = M.others[pid], e = o.e; if (!e || e.v !== 1 || e.d === 1 || t - o.seen > 3000) continue;
+      const gh = M.ghosts && M.ghosts[pid]; out.push({ pid, x: gh ? gh.x : e.x, y: gh ? gh.y : e.y, z: gh ? (gh.z || 0) : (e.z || 0), gh });
+    }
+    return out;
+  }
+  function hit(tg, dir) {
+    M.hn = (M.hn + 1) % 1000000000; M.ht = tg.pid; if (M.send) M.send();
+    try { const g = G(); if (tg.gh) { const dp = g.bleed(tg.gh, dir, 1); SFX.hit(false, dp, false); } } catch (e) { }
+  }
+  function melee(g, p) {
+    const reach = C.ATTACK_REACH * (g.weapon ? g.weapon.reach : 1);
+    for (const tg of targets()) { const rel = (tg.x - p.x) * p.facing; if (rel > -10 && rel < reach && Math.abs(tg.y - p.y) < 24 && Math.abs(tg.z - p.z) < 50) hit(tg, p.facing); }
+  }
+  function bullets(g) {
+    if (!g.bullets || !g.bullets.length) return; const tgs = targets(); if (!tgs.length) return;
+    for (const b of g.bullets) {
+      const px = b.px === undefined ? b.x - b.vx * 0.03 : b.px; b.px = b.x; if (b.life > 5) continue;
+      for (const tg of tgs) {
+        if (b.pvs && b.pvs.has(tg.pid)) continue;
+        if (tg.x > Math.min(b.x, px) - 18 && tg.x < Math.max(b.x, px) + 18 && Math.abs(tg.y - b.y) < 26 && b.z > tg.z - 5 && b.z < tg.z + 88) {
+          (b.pvs = b.pvs || new Set()).add(tg.pid); hit(tg, b.vx > 0 ? 1 : -1);
+          if (b.pierce > 0) b.pierce--; else { b.life = 99; break; }
+        }
+      }
+    }
+  }
+  function takeHit(pid) {
+    if (!M.pvp) return; const g = G(); if (!g || !g.player || title || g.gameOver) return; const p = g.player; if (p.dead() || p.hurtTimer > 0) return;
+    const gh = M.ghosts && M.ghosts[pid], o = M.others[pid], ox = gh ? gh.x : (o && o.e ? o.e.x : p.x - 1), dir = p.x >= ox ? 1 : -1;
+    p.hp -= 1; p.hurtTimer = 0.6; p.knockVx = dir * 260; g.hurtFlash = 1;
+    try { const dp = g.bleed(p, dir, 1); SFX.hit(p.dead(), dp, true); } catch (e) { }
+  }
+  function tick() {
+    try {
+      const g = G(), on = !!M.room && !title && !!g && !!g.player;
+      btn.style.display = M.room && !title ? 'block' : 'none';
+      if (room !== M.room) { room = M.room; seen = {}; M.ht = null; M.pvp = 0; paint(); }
+      if (!on) return; const p = g.player;
+      // coups recus
+      for (const pid of Object.keys(M.others)) {
+        const e = M.others[pid].e; if (!e) continue;
+        if (!(pid in seen)) { seen[pid] = e.hn || 0; continue; }
+        if (e.hn !== undefined && e.hn !== seen[pid]) { seen[pid] = e.hn; if (e.ht === M.pid) takeHit(pid); }
+      }
+      if (!M.pvp || p.dead()) { prevDone = p.attackHitDone; return; }
+      // coups donnes
+      if (p.attackHitDone && !prevDone && p.attackTimer > 0) melee(g, p);
+      prevDone = p.attackHitDone; bullets(g);
+    } catch (e) { }
+  }
+  setInterval(tick, 25);
+  window.PVPNET = { tick };
 })();
 
 
