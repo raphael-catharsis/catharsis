@@ -1,0 +1,26 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Boîte à idées</title>
+<style>body{font-family:sans-serif;background:#111;color:#eee;margin:0;padding:14px;max-width:640px;margin:auto}h1{font-size:20px}button{padding:10px 14px;font-size:15px;border-radius:6px;border:1px solid #888;background:#222;color:#fff;margin:4px 6px 4px 0}.c{background:#1c1c24;border:1px solid #444;border-radius:8px;padding:10px;margin:10px 0}.m{font-size:12px;color:#9ab}.t{white-space:pre-wrap;word-break:break-word;margin:6px 0;font-size:16px}audio{width:100%}#s{color:#ffd24a;font-size:14px}</style></head><body>
+<h1>Boîte à idées</h1><div id="s">Connecte-toi avec ton compte Google.</div><div><button id="in">Connexion Google</button><button id="out" style="display:none">Déconnexion</button><button id="rf" style="display:none">Actualiser</button></div><div id="l"></div>
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { getDatabase, ref, query, orderByChild, limitToLast, get } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
+const app = initializeApp({ apiKey: 'AIzaSyBrw6kmER47pBAekccBxv_4Sp2oy6FF-Nk', authDomain: 'catharsis-jeu.firebaseapp.com', projectId: 'catharsis-jeu', appId: '1:860271199116:web:90fbf7c625997fc5d04ca9', databaseURL: 'https://catharsis-jeu-default-rtdb.firebaseio.com' });
+const auth = getAuth(app), db = getDatabase(app), $ = id => document.getElementById(id);
+$('in').onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(e => { $('s').textContent = 'Connexion impossible : ' + e.code; });
+$('out').onclick = () => signOut(auth); $('rf').onclick = load;
+async function load() {
+  $('s').textContent = 'Chargement…'; $('l').textContent = '';
+  try {
+    const snap = await get(query(ref(db, 'fb'), orderByChild('t'), limitToLast(100))), rows = []; snap.forEach(c => { rows.push(c.val()); });
+    rows.sort((a, b) => b.t - a.t); $('s').textContent = rows.length + ' commentaire(s), du plus récent au plus ancien.';
+    for (const r of rows) {
+      const d = document.createElement('div'); d.className = 'c'; const m = document.createElement('div'); m.className = 'm'; m.textContent = (r.g || '?') + ' · ' + new Date(r.t).toLocaleString('fr-FR') + (r.d ? ' · vocal ' + r.d + ' s' : ''); d.appendChild(m);
+      const t = document.createElement('div'); t.className = 't'; t.textContent = r.m || ''; d.appendChild(t);
+      if (r.a && String(r.a).indexOf('data:audio/') === 0) { const a = document.createElement('audio'); a.controls = true; a.preload = 'none'; a.src = r.a; d.appendChild(a); }
+      $('l').appendChild(d);
+    }
+  } catch (e) { $('s').textContent = 'Accès refusé (ce compte n\'a pas le droit de lire) ou erreur : ' + (e.code || e.message); }
+}
+onAuthStateChanged(auth, u => { const on = !!u; $('in').style.display = on ? 'none' : ''; $('out').style.display = $('rf').style.display = on ? '' : 'none'; if (on) { $('s').textContent = 'Connecté : ' + u.email; load(); } else { $('l').textContent = ''; $('s').textContent = 'Connecte-toi avec ton compte Google.'; } });
+</script></body></html>
