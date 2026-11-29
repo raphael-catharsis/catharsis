@@ -1318,7 +1318,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v148';
+const VERSION = 'v149';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -2096,7 +2096,7 @@ const HITMP3C = "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYzLjE3LjEwMAAAAAAAAAAAAAAA//v
 
 // ---- v59 : coop en ligne 2 joueurs (PeerJS Cloud gratuit, code de 4 lettres). L'hote simule tout, l'invite envoie ses touches et affiche l'etat recu. ----
 const NET = { role: null, on: false, peer: null, conn: null, nid: 0, rin: {}, pooQ: [], out: [], sfxq: [], hc: new Map(), lc: new Map(), map: new Map(), acc: 0, sacc: 0, g2: 1, g3: 1, lsp: '', lst: '', off: undefined, code: '', slots: [], pend: 0 };
-const PEER_OPTS = { config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:global.stun.twilio.com:3478' }], sdpSemantics: 'unified-plan' } };   // v107 : STUN seulement (le TURN par defaut de PeerJS est mort: DNS introuvable)
+const PEER_OPTS = { config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:global.stun.twilio.com:3478' }, { urls: 'turn:global.relay.metered.ca:80', username: 'e7f239eb93d636570e487c5a', credential: 'xN3aekkpFgTATmxg' }, { urls: 'turn:global.relay.metered.ca:80?transport=tcp', username: 'e7f239eb93d636570e487c5a', credential: 'xN3aekkpFgTATmxg' }, { urls: 'turn:global.relay.metered.ca:443', username: 'e7f239eb93d636570e487c5a', credential: 'xN3aekkpFgTATmxg' }, { urls: 'turns:global.relay.metered.ca:443?transport=tcp', username: 'e7f239eb93d636570e487c5a', credential: 'xN3aekkpFgTATmxg' }], sdpSemantics: 'unified-plan' } };   // v107 : STUN seulement (le TURN par defaut de PeerJS est mort: DNS introuvable)
 const NET_MAX = 3;   // v106 : jusqu'a 3 invites + l'hote = 4 joueurs
 function netToURL(img, mx, type, q) { try { if (!img) return null; const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height; if (!w || !h) return null; const k = Math.min(1, mx / Math.max(w, h)), cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k)); cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); return cv.toDataURL(type, q); } catch (e) { return null; } }
 function netLoad(u, cb) { if (!u) { cb(null); return; } const im = new Image(); im.onload = () => cb(im); im.onerror = () => cb(null); im.src = u; }
@@ -2158,7 +2158,7 @@ function netJoinId(id, fail, auto) {
   p.on('open', () => {
     clearTimeout(NET.jto); netMsg(auto ? 'Une partie existe, connexion...' : 'Serveur OK, recherche de la partie...');
     const c = p.connect(id, { reliable: true, serialization: 'raw' }); NET.conn = c;
-    NET.jto = setTimeout(() => ko('timeout'), auto ? 12000 : 25000);
+    NET.jto = setTimeout(() => ko('timeout'), auto ? 20000 : 25000);
     c.on('open', () => { done = true; clearTimeout(NET.jto); NET.role = 'guest'; NET.on = true; NET.map.clear(); NET.off = undefined; NET.chs = {}; BAKE.c = {}; BAKE.w = {}; NET.gotLook = false; netSend({ t: 'hello', v: VERSION }); netHelloWatch(1); NET.hsig = netHitSig(); netSendHit(); title = false; game.player2 = null; netMsg(auto ? 'Connecté à une partie en ligne !' : 'Connecté ! Tu joues avec ton ami.'); setTimeout(netSendSkin, 400); setTimeout(netHide, 900); });
     c.on('data', netData); c.on('close', () => { if (!done) ko('closed'); else netLost(); }); c.on('error', () => { if (!done) ko('error'); else netLost(); });
   });
