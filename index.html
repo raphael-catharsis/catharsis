@@ -1318,7 +1318,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v146';
+const VERSION = 'v146b';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -3997,16 +3997,31 @@ function lfStep(g, e, tx, ty, spd, dt) {
   const rs = Game.prototype.reset; Game.prototype.reset = function () { try { for (const e of this.enemies) e.life = null; } catch (x) { } return rs.apply(this, arguments); };
 })();
 
-/* v146 : "Andy" (bouton neon dans la barre du haut). Actif : couleurs inversees qui pulsent lentement (~0,55 cycle/s), ennemis plus agressifs, plus durs et plus nombreux (plafonnes), chats et souris qui attaquent (plafonnes), cloche synthetisee, volume un peu plus fort. Desactive : tout est retire et restaure. Jamais actif au demarrage ni en ligne. */
-const ANDY = { on: false, sv: null, es: 1, sp: 1, gain0: null, warned: false };
-function andyBell() {
+/* v146 : "Andy" (bouton neon dans la barre du haut). Actif : couleurs inversees fixes, ennemis plus agressifs, plus durs et plus nombreux (plafonnes), chats et souris qui attaquent (plafonnes), clic + flanger/delay sur les sons, volume un peu plus fort. Desactive : tout est retire et restaure. Jamais actif au demarrage ni en ligne. */
+const ANDY = { on: false, sv: null, es: 1, sp: 1, gain0: null, fx: null };
+function andyClick(on) {
   try {
     if (typeof sndInit === 'function') sndInit(); const c = Snd.ctx; if (!c || !Snd.master) return; if (c.state === 'suspended') c.resume();
-    const t0 = c.currentTime + 0.02;
-    [0, 1.15].forEach((dt, k) => {
-      const base = k ? 196 : 233, out = c.createGain(); out.gain.setValueAtTime(0.0001, t0 + dt); out.gain.exponentialRampToValueAtTime(0.45, t0 + dt + 0.01); out.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 3.2); out.connect(Snd.master);
-      [1, 2.01, 2.76, 4.07, 5.43, 6.8].forEach((m, i) => { const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = base * m * (1 + (i % 2 ? 0.004 : -0.003)); g.gain.value = 0.5 / (1 + i * 0.9); o.connect(g); g.connect(out); o.start(t0 + dt); o.stop(t0 + dt + 3.3); });
-    });
+    const t = c.currentTime + 0.01, o = c.createOscillator(), g = c.createGain(); o.type = 'square'; o.frequency.setValueAtTime(on ? 1800 : 1100, t); o.frequency.exponentialRampToValueAtTime(on ? 700 : 400, t + 0.03);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05); o.connect(g); g.connect(Snd.master); o.start(t); o.stop(t + 0.06);
+    const n = c.createBufferSource(), nb = c.createBuffer(1, 1200, c.sampleRate), d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length); n.buffer = nb;
+    const ng = c.createGain(); ng.gain.value = 0.3; n.connect(ng); ng.connect(Snd.master); n.start(t + (on ? 0 : 0.02));
+  } catch (e) { }
+}
+function andyFx(on) {
+  try {
+    const c = Snd.ctx; if (!c || !Snd.master) return;
+    if (on && !ANDY.fx) {
+      const m = Snd.master, nodes = [];
+      const dl = c.createDelay(1), fb = c.createGain(), dw = c.createGain(); dl.delayTime.value = 0.2; fb.gain.value = 0.35; dw.gain.value = 0.3; m.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(dw); dw.connect(c.destination); nodes.push(dl, fb, dw);
+      const fl = c.createDelay(0.05), ff = c.createGain(), fw = c.createGain(), lfo = c.createOscillator(), lg = c.createGain(); fl.delayTime.value = 0.004; ff.gain.value = 0.5; fw.gain.value = 0.5; lfo.frequency.value = 0.35; lg.gain.value = 0.003; lfo.connect(lg); lg.connect(fl.delayTime); lfo.start();
+      m.connect(fl); fl.connect(ff); ff.connect(fl); fl.connect(fw); fw.connect(c.destination); nodes.push(fl, ff, fw, lg);
+      ANDY.fx = { nodes, lfo };
+    } else if (!on && ANDY.fx) {
+      try { Snd.master.disconnect(ANDY.fx.nodes[0]); Snd.master.disconnect(ANDY.fx.nodes[3]); } catch (e) { }
+      try { ANDY.fx.lfo.stop(); } catch (e) { }
+      for (const n of ANDY.fx.nodes) { try { n.disconnect(); } catch (e) { } } ANDY.fx = null;
+    }
   } catch (e) { }
 }
 function andyLoud(on) {
@@ -4018,12 +4033,12 @@ function andySet(on) {
   for (const el of els) if (el) el.classList.toggle('andyfx', on);
   const b = document.getElementById('andybtn'); if (b) b.classList.toggle('andyon', on);
   if (on) {
-    ANDY.sv = { aggr: game.aggr, flee: game.fleeShare }; game.aggr = 2; game.fleeShare = 0; ANDY.es = 0.5; ANDY.sp = 0.5; andyLoud(true); andyBell(); try { toast('Andy'); } catch (e) { }
+    ANDY.sv = { aggr: game.aggr, flee: game.fleeShare }; game.aggr = 2; game.fleeShare = 0; ANDY.es = 0.5; ANDY.sp = 0.5; andyClick(true); andyLoud(true); andyFx(true); try { toast('Andy'); } catch (e) { }
   } else {
     if (ANDY.sv) { game.aggr = ANDY.sv.aggr; game.fleeShare = ANDY.sv.flee; ANDY.sv = null; }
     for (let i = game.enemies.length - 1; i >= 0; i--) if (game.enemies[i].andy) game.enemies.splice(i, 1);
     if (game.crit) for (let i = game.crit.length - 1; i >= 0; i--) if (game.crit[i].att) game.crit.splice(i, 1);
-    andyLoud(false);
+    andyLoud(false); andyFx(false); andyClick(false);
   }
 }
 function andyCritStep(a, i, A, g, dt) {
@@ -4040,7 +4055,7 @@ function andyCritStep(a, i, A, g, dt) {
 }
 (function () {
   const st = document.createElement('style');
-  st.textContent = '@keyframes andyP{0%,100%{filter:invert(0)}50%{filter:invert(1)}}.andyfx{animation:andyP 1.8s ease-in-out infinite}' +
+  st.textContent = '.andyfx{filter:invert(1)}' +
     '#topbar button#andybtn{background:#050505;color:#39ff14;border-color:#39ff14;box-shadow:0 0 6px #39ff14,0 0 12px #39ff14;text-shadow:0 0 5px #39ff14}' +
     '#topbar button#andybtn.andyon{background:#39ff14;color:#000;text-shadow:none}' +
     '#andywarn{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center}' +
@@ -4053,22 +4068,16 @@ function andyCritStep(a, i, A, g, dt) {
     e.stopPropagation(); try { closeTopMenu(); } catch (x) { }
     if (ANDY.on) { andySet(false); return; }
     if (typeof NET !== 'undefined' && NET.on) { try { toast('Andy : indisponible en ligne'); } catch (x) { } return; }
-    if (store.get('andyWarned', false)) { andySet(true); return; }
-    const w = document.createElement('div'); w.id = 'andywarn';
-    w.innerHTML = '<div>Attention : avec Andy, l\'ecran pulse (couleurs inversees, lentement) et le jeu devient beaucoup plus dur. A eviter en cas de sensibilite aux lumieres qui clignotent.<br><button id="andyok">Activer Andy</button><button id="andyno">Annuler</button></div>';
-    document.body.appendChild(w);
-    w.querySelector('#andyok').onclick = ev => { ev.stopPropagation(); store.set('andyWarned', true); w.remove(); andySet(true); };
-    w.querySelector('#andyno').onclick = ev => { ev.stopPropagation(); w.remove(); };
-    w.addEventListener('pointerdown', ev => ev.stopPropagation());
+    andySet(true);
   };
   b.addEventListener('pointerdown', e => e.stopPropagation());
-  bar.appendChild(b);
+  bar.insertBefore(b, bar.children[4] || null);
   const u = Game.prototype.update;
   Game.prototype.update = function (dt) {
     const r = u.apply(this, arguments);
     try {
       if (ANDY.on && !this.gameOver && !(typeof NET !== 'undefined' && NET.on && NET.role === 'guest')) {
-        const g = this, p = g.player; if (ANDY.gain0 == null) andyLoud(true);
+        const g = this, p = g.player; if (ANDY.gain0 == null) andyLoud(true); if (!ANDY.fx) andyFx(true);
         ANDY.es -= dt; ANDY.sp -= dt;
         if (ANDY.es <= 0) { ANDY.es = 1.2; if (g.enemies.filter(e => e.andy && !e.dead()).length < 7 && g.enemies.length < 18) { const x = p.x + (Math.random() < 0.5 ? 1 : -1) * (450 + Math.random() * 250); const ne = new Fighter(x, GROUND_TOP + Math.random() * (GROUND_BOTTOM - GROUND_TOP), C.ENEMY_HP * 2, true); Object.assign(ne, { pers: 1, mood: 'fight', wt: 0, wvx: 0, wvy: 0, stagT: 0, fearT: 0, stomp: Math.random() < 0.5, chaosT: 2, andy: true }); g.enemies.push(ne); } }
         if (ANDY.sp <= 0) { ANDY.sp = 0.9 + Math.random() * 0.8; g.crit = g.crit || []; const na = g.crit.filter(a => a.att).length; if (na < 7) { const side = Math.random() < 0.5 ? -1 : 1; g.crit.push({ id: ++CRIT.id, k: Math.random() < 0.55 ? 0 : 1, x: p.x + side * (480 + Math.random() * 200), y: Math.max(150, Math.min(VIEW_H - 20, p.y + (Math.random() - 0.5) * 60)), face: -side, eat: 0, bt: 0, ph: Math.random() * 6, wait: 0, att: true, cd: 0.5 }); } }
