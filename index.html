@@ -1318,7 +1318,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v149';
+const VERSION = 'v150';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -4130,7 +4130,7 @@ const GLB = { url: 'https://catharsis-jeu-default-rtdb.firebaseio.com', best: nu
   function askName(score) {
     const wasPaused = typeof paused !== 'undefined' && paused; if (!wasPaused) pause(true); GLB.wallOpen = !wasPaused;
     const b = box(); b.innerHTML = '<div style="font-size:15px">Nouveau record mondial : <b>' + score + '</b> !</div><div>Ton pseudo (16 lettres max, pas de lien ni de numero) :</div>';
-    const i = document.createElement('input'); i.maxLength = 16; i.value = pseudo(); const msg = document.createElement('div'); msg.style.color = '#ff8a80';
+    const i = document.createElement('input'); i.maxLength = 16; i.value = pseudo(); const msg = document.createElement('div'); msg.style.color = '#fff';
     const ok = document.createElement('button'), no = document.createElement('button'); ok.textContent = 'Enregistrer'; no.textContent = 'Non merci';
     ok.onclick = () => { const v = i.value.trim(); if (!v) { msg.textContent = 'Entre un pseudo'; return; } const e = bad(v); if (e) { msg.textContent = 'Pseudo refuse : ' + e; return; } setPseudo(v); closeOv(); submitBest(score, v); };
     no.onclick = () => closeOv();
@@ -4162,7 +4162,7 @@ const GLB = { url: 'https://catharsis-jeu-default-rtdb.firebaseio.com', best: nu
     const list = document.createElement('div'); list.id = 'walllist';
     const n = document.createElement('input'); n.maxLength = 16; n.placeholder = 'Pseudo (16 max)'; n.value = pseudo();
     const m = document.createElement('input'); m.maxLength = 140; m.placeholder = 'Ton message (140 max)';
-    const msg = document.createElement('div'); msg.style.cssText = 'color:#ff8a80;min-height:16px';
+    const msg = document.createElement('div'); msg.style.cssText = 'color:#fff;min-height:16px';
     const send = document.createElement('button'), cl = document.createElement('button'); send.textContent = 'Envoyer'; cl.textContent = 'Fermer';
     const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:8px;justify-content:flex-end'; row.append(cl, send);
     b.append(h, list, n, m, msg, row); loadWall(list);
@@ -4175,7 +4175,7 @@ const GLB = { url: 'https://catharsis-jeu-default-rtdb.firebaseio.com', best: nu
       try {
         const id = 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), body = { lw: { '.sv': 'timestamp' } }; body['wall/' + id] = { n: nm, m: tx, t: { '.sv': 'timestamp' } };
         const r = await fetch(GLB.url + '/.json', { method: 'PATCH', body: JSON.stringify(body) });
-        if (r.ok) { lastSend = Date.now(); m.value = ''; msg.style.color = '#8aff8a'; msg.textContent = 'Envoye !'; loadWall(list); } else { msg.style.color = '#ff8a80'; msg.textContent = 'Trop rapide ou refuse. Reessaie dans quelques secondes.'; }
+        if (r.ok) { lastSend = Date.now(); m.value = ''; msg.style.color = '#4cff6a'; msg.textContent = 'Envoye !'; loadWall(list); } else { msg.style.color = '#fff'; msg.textContent = 'Trop rapide ou refuse. Reessaie dans quelques secondes.'; }
       } catch (er) { msg.textContent = 'Pas de connexion.'; }
       send.disabled = false;
     };
@@ -4194,10 +4194,10 @@ const GLB = { url: 'https://catharsis-jeu-default-rtdb.firebaseio.com', best: nu
     const x = f.x, y = f.y - (f.z || 0) - 118;
     c.save(); c.font = 'bold 14px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
     const w = Math.max(40, c.measureText(t).width + 18), h = 24, l = x - w / 2, tp = y - h / 2;
-    c.fillStyle = 'rgba(255,255,255,.93)'; c.strokeStyle = '#111'; c.lineWidth = 2;
+    c.fillStyle = '#000'; c.strokeStyle = '#fff'; c.lineWidth = 2;
     c.beginPath(); if (c.roundRect) c.roundRect(l, tp, w, h, 9); else c.rect(l, tp, w, h); c.fill(); c.stroke();
     c.beginPath(); c.moveTo(x - 6, tp + h); c.lineTo(x, tp + h + 8); c.lineTo(x + 6, tp + h); c.closePath(); c.fill(); c.stroke();
-    c.fillStyle = '#111'; c.fillText(t, x, y + 1);
+    c.fillStyle = '#fff'; c.fillText(t, x, y + 1);
     try { if (c.canvas === cv) { const m = c.getTransform(), k = cv.width / (cv.clientWidth || cv.width); NM.rect = { x0: (m.a * l + m.e) / k, x1: (m.a * (l + w) + m.e) / k, y0: (m.d * tp + m.f) / k, y1: (m.d * (tp + h + 8) + m.f) / k }; } else NM.rect = null; } catch (e) { NM.rect = null; }
     c.restore();
   }
@@ -4245,7 +4245,7 @@ const GLB = { url: 'https://catharsis-jeu-default-rtdb.firebaseio.com', best: nu
     ov.innerHTML = '<div style="background:#111;border:2px solid #fff;border-radius:6px;padding:12px;width:min(340px,90vw);display:flex;flex-direction:column;gap:8px"><div style="font-size:16px"><b>Ton nom</b> <span style="color:#aaa;font-size:12px">(12 lettres max, pas de lien ni de numero)</span></div></div>';
     const b = ov.firstChild, i = document.createElement('input'), msg = document.createElement('div'), row = document.createElement('div'), ok = document.createElement('button'), no = document.createElement('button');
     i.maxLength = 12; i.value = NM.me; i.style.cssText = 'background:#000;color:#fff;border:1px solid #888;border-radius:4px;padding:8px;font:16px sans-serif;width:100%;box-sizing:border-box';
-    msg.style.cssText = 'color:#ff8a80;min-height:16px'; row.style.cssText = 'display:flex;gap:8px;justify-content:flex-end';
+    msg.style.cssText = 'color:#fff;min-height:16px'; row.style.cssText = 'display:flex;gap:8px;justify-content:flex-end';
     for (const x of [ok, no]) x.style.cssText = 'padding:8px 14px;border-radius:5px;border:1px solid #888;background:#2b2b36;color:#fff;font:14px sans-serif';
     ok.textContent = 'OK'; no.textContent = 'Annuler'; row.append(no, ok); b.append(i, msg, row);
     const go = () => { const v = i.value.trim().slice(0, 12); if (!v) { msg.textContent = 'Entre un nom'; return; } let e = ''; try { e = window.glbBad ? window.glbBad(v) : ''; } catch (x) { } if (e) { msg.textContent = 'Nom refuse : ' + e; return; } try { localStorage.setItem('cath_pseudo', v); } catch (x) { } NM.me = v; closeNm(); };
@@ -4312,6 +4312,24 @@ const GLB = { url: 'https://catharsis-jeu-default-rtdb.firebaseio.com', best: nu
       was = op;
     } catch (e) { }
   }, 700);
+})();
+/* v150 : meme style partout : cases noires, bordure blanche, texte blanc, vert seulement en accent (comme les boutons du haut). Style uniquement, rien d'autre ne change. */
+(function () {
+  const st = document.createElement('style');
+  const B = 'background:#000!important;color:#fff!important;border:2px solid #fff!important;border-radius:3px!important;font-weight:bold!important';
+  st.textContent =
+    '#pbox,#wallbox,#nmov>div,#netBox>div{background:#000!important;border:2px solid #fff!important;border-radius:3px!important;color:#fff!important}' +
+    '#pbox button,#wallbox button,#nmov button,#netBox button,#netBtn{' + B + '}' +
+    '#pbox button.on{background:#14a33a!important}#pbox button.xclose{background:#000!important}#pbox button.dim{opacity:.45}' +
+    '#netA,#netJ,#netLobbyL button:not([disabled]){background:#14a33a!important}' +
+    '#netLobbyL button[disabled]{opacity:.45}' +
+    '#pbox input,#pbox select,#pbox textarea,#wallbox input,#nmov input,#netBox input{background:#000!important;color:#fff!important;border:2px solid #fff!important;border-radius:3px!important}' +
+    '#netBox [style*="#6af"],#netBox [style*="#8cf"]{color:#4cff6a!important}#netBox #netT{background:none!important;border:0!important;color:#445!important}' +
+    '#netLobby{background:#000!important;border:2px solid #fff!important;border-radius:3px!important}' +
+    '#netBox [style*="#aaa"],#netBox [style*="#ddd"],#netLobbyL{color:#fff!important}' +
+    '#walllist{border:2px solid #fff!important;border-radius:3px!important}#walllist div{border-bottom:1px solid #fff!important}#walllist b{color:#4cff6a!important}' +
+    '#pbox p{color:#fff!important}';
+  document.head.appendChild(st);
 })();
 
 
