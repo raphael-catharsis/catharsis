@@ -387,7 +387,7 @@ class Game {
   }
   fire() {
     const w = this.weapon, p = this.player; this.shotT = 1 / w.rate; this.flash = 0.06;
-    this.bullets.push({ x: p.x + p.facing * 42, y: p.y, z: p.z + 44, vx: p.facing * w.speed, vy: (rnd() - 0.5) * w.spread * 60, life: 0, dmg: w.dmg, pierce: w.pierce || 0, pist: !!w.pist });
+    this.bullets.push({ x: p.x + p.facing * 42, y: p.y, z: p.z + 44, vx: p.facing * w.speed, vy: (rnd() - 0.5) * w.spread * 60, life: 0, dmg: w.dmg, pierce: w.pierce || 0, pist: !!w.pist, sc: !!(w.pist || w.m16r) });
     p.knockVx -= p.facing * w.recoil; p.anim += 0.3;
     this.drops.push({ x: p.x, y: p.y, z: p.z + 46, vx: -p.facing * (30 + ri(60)), vy: (rnd() - 0.5) * 40, vz: 120 + ri(80), r: 5, color: 0xFFA020 });
     for (let i = 0; i < 3; i++) this.drops.push({ x: p.x + p.facing * 44, y: p.y, z: p.z + 44, vx: p.facing * (80 + ri(120)), vy: (rnd() - 0.5) * 60, vz: 20 + ri(80), r: 2, color: 0xFFD060, spark: true });   /* v127 : etincelles de bouche (etait du sang : taches rouges sur le tireur) */
@@ -399,7 +399,8 @@ class Game {
       if (!gone) for (const e of this.enemies) {
         if (e.dead()) continue;
         if (e.x > Math.min(b.x, b.x - b.vx * dt) - 16 && e.x < Math.max(b.x, b.x - b.vx * dt) + 16 && Math.abs(e.y - b.y) < 26 && b.z > e.z - 5 && b.z < e.z + 88) {
-          if (b.hit && b.hit.has(e)) continue; const dir = b.vx > 0 ? 1 : -1, wasAlive = true; e.hp -= b.dmg; e.hurtTimer = 0.25; e.knockVx = dir * 120; this.provoke(e, dir, 0.5); e.cooldown = Math.max(e.cooldown, C.HIT_STUN);
+          if (b.hit && b.hit.has(e)) continue; const dir = b.vx > 0 ? 1 : -1, wasAlive = true; if (b.sc) { if (!e.kN) { e.kN = b.pist ? 3 + ri(4) : 3 + ri(7); e.hpMax = e.hp; } e.hp -= e.hpMax / e.kN * 1.001; } else e.hp -= b.dmg;   /* v129 : pistolet et M16 REEL tuent en 3 a 9 balles (tire une fois par ennemi) */
+          e.hurtTimer = 0.25; e.knockVx = dir * 120; this.provoke(e, dir, 0.5); e.cooldown = Math.max(e.cooldown, C.HIT_STUN);
           if (!e.dead()) this.score += 10; const dp = this.bleed(e, dir, e.dead() ? 2 : 1); if (b.pist) { if (window.pistImpact) window.pistImpact(e); this.pistHit(e, dir, b); } else SFX.hit(e.dead(), dp, false);
           if (wasAlive && e.dead()) this.registerKill();
           if (b.pierce > 0) { b.pierce--; b.dmg = Math.max(1, Math.round(b.dmg * 0.7)); (b.hit = b.hit || new Set()).add(e); if (window.pierceSnd) window.pierceSnd(); if (window.pierceFx) window.pierceFx(this, e, dir); continue; }
@@ -1264,7 +1265,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v129';
+const VERSION = 'v130';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -3351,6 +3352,37 @@ function m16Play() {
 })();
 // v128 : au corps a corps, un impact reel tres leger se superpose a la note (le son de coup existant reste)
 (function () { const sh = SFX.hit; SFX.hit = function (k, dd, p) { try { if (!p && !(curGame && curGame.weapon && curGame.weapon.gun)) { pistLoad(); const r = Math.random(); pistPlay('impacts', 0.14 + r * 0.05, 0.9 + r * 0.3, 0.12, 0); } } catch (e) { } return sh.apply(this, arguments); }; })();
+
+// v129 : stabilite du son sur la duree.
+// 1) reprise automatique de l'AudioContext (suspended OU interrupted sur iOS) : a chaque interaction, au retour sur l'onglet, sur changement d'etat, et toutes les 1,5 s.
+// 2) suivi des sources audio (oscillateurs / buffers) : une source terminee est retiree, une source qui ne se termine jamais est arretee de force au-dela de 70 sources vivantes (la plus ancienne en premier).
+// 3) compteur de diagnostic : window.AUDIOSTAT.
+const AUDIOSTAT = { alive: new Set(), created: 0, ended: 0, forced: 0, resumes: 0, maxAlive: 0 };
+(function () {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    const track = (name) => {
+      const o = AC.prototype[name]; if (!o) return;
+      AC.prototype[name] = function () {
+        const n = o.apply(this, arguments);
+        try {
+          AUDIOSTAT.created++; AUDIOSTAT.alive.add(n); if (AUDIOSTAT.alive.size > AUDIOSTAT.maxAlive) AUDIOSTAT.maxAlive = AUDIOSTAT.alive.size;
+          n.addEventListener('ended', () => { AUDIOSTAT.ended++; AUDIOSTAT.alive.delete(n); });
+          if (AUDIOSTAT.alive.size > 70) {
+            let k = 0; for (const x of AUDIOSTAT.alive) { if (x === n) continue; if (x.loop || x === (Snd.ambNode && Snd.ambNode.s)) continue; try { x.stop(); } catch (e) { } AUDIOSTAT.alive.delete(x); AUDIOSTAT.forced++; if (++k >= 10) break; }
+          }
+        } catch (e) { }
+        return n;
+      };
+    };
+    track('createOscillator'); track('createBufferSource');
+  } catch (e) { }
+  const wake = () => { try { const c = Snd.ctx; if (c && c.state !== 'running' && c.state !== 'closed') { AUDIOSTAT.resumes++; const p = c.resume(); if (p && p.catch) p.catch(() => { }); } } catch (e) { } };
+  for (const ev of ['pointerdown', 'touchstart', 'touchend', 'keydown', 'click']) addEventListener(ev, wake, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+  addEventListener('focus', wake); addEventListener('pageshow', wake);
+  setInterval(() => { try { wake(); const c = Snd.ctx; if (c && !c.__sw) { c.__sw = 1; c.onstatechange = wake; } } catch (e) { } }, 1500);
+})();
 
 
 </script></body></html>
