@@ -577,7 +577,7 @@ class Game {
     if (this.violenceT > 0) { e.talk = false; e.soc = undefined; }
     if (e.mood === 'wander' && this.violenceT > 0 && !e.alarmed && Math.abs(ddx) < 420 && Math.abs(ddy) < 120) { e.alarmed = true; e.seen = true; const ra = rnd(); e.mood = ra < 0.15 ? 'fight' : ra < 0.65 ? 'flee' : 'scared'; if (e.mood === 'scared') e.fearT = 0.6 + rnd(); setTimeout(() => this.say(e, e.mood === 'fight' ? 'fight' : 'fear', 0.9), 200 + rnd() * 600); return; }
     if (e.mood === 'wander' && e.talk) {   // petit groupe qui discute
-      e.talkT -= dt; if (e.talkT <= 0) { e.talkT = 6 + rnd() * 3; const dl = DIALOGS[ri(DIALOGS.length)], pa = this.enemies.find(z => z !== e && z.talk && !z.dead()); e.say = { txt: dl[0], t: sayDur(dl[0]), cat: 'calm' }; if (pa) setTimeout(() => { if (!pa.dead() && pa.talk) pa.say = { txt: dl[1], t: sayDur(dl[1]), cat: 'calm' }; }, Math.min(3200, 1300 + dl[0].length * 40)); }
+      e.talkT -= dt; if (e.talkT <= 0) { e.talkT = 6 + rnd() * 3; const dl = DIALOGS[ri(DIALOGS.length)], pa = this.enemies.find(z => z !== e && z.talk && !z.dead()); const thd = (pa && typeof thPlay === 'function' && !(e.say && e.say.t > 0)) ? thPlay(this, 'calm', [e, pa], 'calm') : 0; if (thd) { e.talkT = thd / 1000 + 5 + rnd() * 3; pa.talkT = e.talkT + 2; } else { e.say = { txt: dl[0], t: sayDur(dl[0]), cat: 'calm' }; if (pa) setTimeout(() => { if (!pa.dead() && pa.talk) pa.say = { txt: dl[1], t: sayDur(dl[1]), cat: 'calm' }; }, Math.min(3200, 1300 + dl[0].length * 40)); } }
       e.facing = (e.x > ((this.enemies.find(z => z !== e && z.talk && !z.dead()) || p).x)) ? -1 : 1; e.moving = false; if (Math.abs(ddx) > 330) return;
     }
     if (e.mood === 'wander' && !e.seen && Math.abs(ddx) < 260 && Math.abs(ddy) < 60) { e.seen = true; e.facing = ddx >= 0 ? 1 : -1; const r1 = rnd(); this.say(e, (this.aggr || 1) > 1.2 ? (e.pers === 1 ? (r1 < 0.5 ? 'fight' : 'greet') : (r1 < 0.4 ? 'fear' : 'greet')) : 'greet', 0.85); }
@@ -1295,7 +1295,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v139';
+const VERSION = 'v140';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1307,7 +1307,7 @@ const q = new URLSearchParams(location.search), DEMO = q.get('demo') === '1';
 /* ---- sauvegarde ---- */
 game.maxJumps = store.get('jumps', 5); game.aggr = store.get('aggr2', 0.2); game.fleeShare = store.get('fleeShare', 0.35); game.catalog = Math.min(store.get('catalog', 0), CATALOGS.length - 1);
 function retier() { const mx = store.get('tierMax2', 100), n = ARSENAL.items.length; ARSENAL.items.forEach((d, i) => { d.unlock = d.fixed0 ? 0 : Math.round(mx / 10 + (mx - mx / 10) * i / Math.max(1, n - 1)); }); }
-retier(); setBloodColor(store.get('bloodHex3', '#c4001a'));
+retier(); setBloodColor(store.get('bloodHex3', '#ff69b4'));
 game.save = () => { store.set('kills', game.kills); store.set('catalog', game.catalog); };
 game.unlimited = store.get('unlimited', false);
 Snd.sfxVol = store.get('sfxVol', 0.35); Snd.musicVol = store.get('musicVol', 0.35); Snd.ambientOn = store.get('ambient', true);
@@ -2535,7 +2535,7 @@ function pmTick(now) {   // appele a chaque image : detecte un PC lent (images >
   }
   const MENUS = {
     COULEUR: d => {
-      d.append(colorRow('Couleur du sang', () => store.get('bloodHex3', '#c4001a'), v => { setBloodColor(v); store.set('bloodHex3', v); }));
+      d.append(colorRow('Couleur du sang', () => store.get('bloodHex3', '#ff69b4'), v => { setBloodColor(v); store.set('bloodHex3', v); }));
       const sub = item('Couleur des liquides  >', () => { });
       sub.onclick = e => {
         e.stopPropagation(); dd.innerHTML = '';
@@ -2841,14 +2841,14 @@ function spMenu(d, item) {
 let spBtnEl, spBar, spBar2, spLbl;
 function spUi() {
   if (!spBtnEl) return; const sel = SPL[spSelIdx()], v = Math.round(RB.v * 100) + '%';
-  const lt = sel.name + (RB.on ? ' !' : (SP.cd > 0.5 ? ' ' + Math.ceil(SP.cd) + 's' : '')); if (spLbl && spLbl.textContent !== lt) spLbl.textContent = lt; spBtnEl.style.opacity = (!RB.on && SP.cd > 0.5) ? 0.6 : 1;
+  const lt = '\u00a0';   /* v140 : plus de nom affiche sous SPECIAL */ if (spLbl && spLbl.textContent !== lt) spLbl.textContent = lt; spBtnEl.style.opacity = (!RB.on && SP.cd > 0.5) ? 0.6 : 1;
   spBar.style.width = v; spBar2.style.width = v; spBtnEl.style.background = RB.on ? 'rgba(190,20,255,.95)' : 'rgba(120,30,160,.9)'; spBtnEl.style.boxShadow = RB.on ? '0 0 14px #c0f' : '';
 }
 window.__spDown = () => { spLaunch.t = performance.now(); };
 window.__spUp = () => { spLaunch(); };
 (function () {
   const b = document.createElement('button'); b.id = 'spBtn'; spBtnEl = b;
-  b.innerHTML = '<div style="font-size:13px">SPÉCIAL</div><div id="spLbl" style="font-size:10px;opacity:.9">MERDE</div><div style="height:6px;background:#222;margin:2px 6px 0"><div id="spBar" style="height:6px;width:0;background:#e0a0ff"></div></div>';
+  b.innerHTML = '<div style="font-size:13px">SPÉCIAL</div><div id="spLbl" style="font-size:10px;opacity:.9">&nbsp;</div><div style="height:6px;background:#222;margin:2px 6px 0"><div id="spBar" style="height:6px;width:0;background:#e0a0ff"></div></div>';
   b.style.cssText = 'position:fixed;right:calc(2.6vw + 102px);top:39%;z-index:5;width:92px;height:50px;font:bold 13px sans-serif;color:#fff;border:2px solid #fff;border-radius:12px;background:rgba(120,30,160,.9);touch-action:none;padding:0;overflow:hidden';
   document.body.appendChild(b); b.addEventListener('contextmenu', e => e.preventDefault());
   spLbl = b.querySelector('#spLbl'); spBar = b.querySelector('#spBar');
@@ -3134,6 +3134,18 @@ function melBell(c, f, vol, dur, t, pan, k) {
   MEL.act = (MEL.act || 0) + 1; let freed = false; const free = () => { if (!freed) { freed = true; MEL.act = Math.max(0, MEL.act - 1); } }; setTimeout(free, (dur + 0.6) * 1000); oscs[0][0].onended = () => { free(); try { for (const [o, pg] of oscs) { o.disconnect(); pg.disconnect(); } g.disconnect(); if (pn) pn.disconnect(); eg.disconnect(); } catch (e) { } };
   for (const [o] of oscs) { o.start(t); o.stop(t + dur + 0.03); }
 }
+function melResolve() {   // v140 (demande de Raphael) : a l'arret des coups, une derniere note volontairement FAUSSE (demi-ton ou triton hors de la derniere note jouee, avec glissement vers le bas)
+  try {
+    if (!Snd.ready || !Snd.ctx || MEL.key == null || MEL.ls == null || (MEL.act || 0) > 6) return;
+    const c = Snd.ctx, off = [1, 6, -1, 6][Math.floor(Math.random() * 4)]; let f = 261.63 * Math.pow(2, (MEL.ls + MEL.key + off) / 12) * 2; while (f > 1500) f /= 2;
+    const vol = 0.2 * (Snd.sfxVol || 0.35) / 0.35, t = c.currentTime, d = 0.7, o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain(), pn = c.createStereoPanner ? c.createStereoPanner() : null;
+    o.type = 'triangle'; o2.type = 'sine'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.94, t + d); o2.frequency.setValueAtTime(f * 1.012, t); o2.frequency.exponentialRampToValueAtTime(f * 0.95, t + d);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g); o2.connect(g);
+    let out = g; if (pn) { pn.pan.value = 0; g.connect(pn); out = pn; } out.connect(Snd.master); out.connect(melRev(c, 0.5));
+    MEL.act = (MEL.act || 0) + 1; o.onended = () => { MEL.act = Math.max(0, MEL.act - 1); try { o.disconnect(); o2.disconnect(); g.disconnect(); if (pn) pn.disconnect(); } catch (e) { } };
+    o.start(t); o2.start(t); o.stop(t + d + 0.03); o2.stop(t + d + 0.03); MEL.ls = null;
+  } catch (e) { }
+}
 function melodyNote() {
   try {
     const nn = performance.now(); if (nn - (MEL.last || 0) < 35) return; MEL.last = nn;   // v127 : un impact = une seule note (pas de doublon dans la meme image)
@@ -3146,7 +3158,7 @@ function melodyNote() {
     if (ni === 0 || MEL.key == null) { MEL.key = [-5, -3, -2, 0, 0, 2, 3, 5][Math.floor(Math.random() * 8)]; MEL.style = Math.floor(Math.random() * 4); }   // v137 : tonalite et style d'accompagnement differents a chaque reprise
     let f = 261.63 * Math.pow(2, (semi + MEL.key) / 12) * 2; while (f > 1500) f /= 2;   // v138 : jamais trop aigu (repli d'une octave) : plus d'aliasing/grésillement
     const k = MEL.chain / 30, vol = Math.min(0.55, (0.27 + 0.17 * Math.pow(k, 0.8)) * melVel()) * (Snd.sfxVol || 0.35) / 0.35, dur = Math.max(0.25, Math.min(0.5, gap * 1.2)), t = c.currentTime;
-    const pan = melPan(semi);
+    const pan = melPan(semi); MEL.ls = semi; clearTimeout(MEL.rt); MEL.rt = setTimeout(melResolve, 1150);   // v140 : si on s'arrete, fausse note finale volontaire a l'arret
     melBell(c, f, vol, dur, t, pan, k);   // melodie
     if ((MEL.act || 0) <= 4) {            // harmonie / accompagnement (seulement si peu de voix actives)
       const st = MEL.style;
@@ -3230,7 +3242,7 @@ function vmSoundStart() {
 }
 function vmSoundStop() { const x = VM.snd; VM.snd = null; if (!x) return; try { const t = Snd.ctx.currentTime; x.g.gain.cancelScheduledValues(t); x.g.gain.setValueAtTime(x.g.gain.value, t); x.g.gain.linearRampToValueAtTime(0, t + 0.06); x.s.stop(t + 0.08); x.s.onended = () => { try { x.s.disconnect(); x.g.disconnect(); } catch (e) { } }; } catch (e) { } }
 (function () {
-  const b = document.createElement('button'); b.id = 'vomBtn'; b.textContent = 'VOMIR';
+  const b = document.createElement('button'); b.id = 'vomBtn'; b.textContent = '';
   b.style.cssText = 'position:fixed;right:calc(2.6vw + 102px);top:calc(39% + 58px);z-index:5;width:92px;height:36px;font:bold 12px sans-serif;color:#fff;border:2px solid #fff;border-radius:12px;background:rgba(40,150,40,.92);touch-action:none;padding:0;-webkit-user-select:none;user-select:none';
   document.body.appendChild(b);
   const stop = e => { e.stopPropagation(); e.preventDefault(); };
@@ -3681,6 +3693,7 @@ function cxSay(e, txt, cat) { try { if (!e || e.dead() || (e.say && e.say.t > 0)
 function cxReact(g, key, x) {
   if (CXD.cool > 0) return; const pairs = CXR[key]; if (!pairs) return;
   const near = g.enemies.filter(e => !e.dead() && Math.abs(e.x - x) < 420 && !(e.say && e.say.t > 0)).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x)); if (!near.length) return;
+  { const key2 = key === 'weapon' || key === 'gun' || THREADS[key] ? key : null; if (key2 && THREADS[key2] && near.length >= 2) { const d = thPlay(g, key2, near.slice(0, 3), 'fear'); if (d) { CXD.cool = 4 + d / 1000; return; } } }
   const p = pairs[Math.floor(Math.random() * pairs.length)]; if (CXD.recent.indexOf(p[0]) >= 0 && Math.random() < 0.7) return;
   if (cxSay(near[0], p[0])) { CXD.recent.push(p[0]); if (CXD.recent.length > 16) CXD.recent.shift(); CXD.cool = 3.5;
     if (near[1]) { const r = near[1], d = Math.min(3200, 1200 + p[0].length * 45); setTimeout(() => { try { cxSay(r, p[1]); } catch (e) { } }, d); } }
@@ -3744,6 +3757,147 @@ function csPlay(a, g) {
     } catch (e) { }
   };
 })();
+
+// v140 : FILS DE DISCUSSION originaux (style forums / commentaires video), ecrits pour le jeu, aucun commentaire reel copie.
+// Coherence : un fil = 3 a 6 repliques qui s'enchainent (question/reponse, blague/reaction, desaccord/reconciliation) ; chaque fil est conçu pour etre dit par 2 ou 3 personnages en alternance ;
+// un paquet melange evite toute repetition avant d'avoir tout vu ; un fil s'arrete net si un personnage meurt, fuit ou est occupe ; delai entre repliques selon la longueur (aucun chevauchement de bulles).
+const THREADS = {
+calm: [
+"Première !|Même pas vrai, j'étais là avant|Prouve-le|Bon d'accord, deuxième alors",
+"Quelqu'un sait de quelle chanson c'est ?|Celle du début ?|Oui !|Aucune idée, mais elle est bien",
+"Le gars à 2:14 mdr|Quoi, qu'est-ce qu'il fait ?|Il glisse sur rien du tout|Ptdr je l'ai revu cinq fois",
+"Qui regarde ça en 2024 ?|Moi|Moi aussi, hein|Ben on est nombreux alors",
+"Je viens de découvrir ça, c'est quoi ce jeu ?|Un bac à sable, tu fais ce que tu veux|Ah ouais ?|Tu verras, on s'y fait vite",
+"Vous avez essayé la recette de la tarte ?|Oui, trop de sucre à mon goût|Moi j'ai mis moitié moins|Ah ben voilà, merci du conseil",
+"Pourquoi mon ordi lag dès que j'ouvre deux onglets ?|T'as combien de RAM ?|4 Go|Voilà, change ça avant tout",
+"Vous préférez les chats ou les chiens ?|Chats, c'est plus tranquille|Les chiens sont plus fidèles|Les deux sont mieux que ton voisin",
+"Quelqu'un a des nouvelles du patch ?|Il est sorti hier soir|Et ça corrige quoi ?|Plein de trucs, lis les notes",
+"Ce commentaire a pris trop de likes|Pour dire quoi ?|Rien, c'est ça le génie|Mdr c'est vrai",
+"Déjà vu ?|Où ça ?|Cette scène, je l'ai déjà vue|Normal, c'est la même vidéo qui tourne",
+"Bonsoir tout le monde|Bonsoir !|Vous parlez de quoi ?|De rien, on attend la suite",
+"Il y a un tuto quelque part ?|Regarde en haut, y a un lien|Ah merci, j'étais aveugle|Ça arrive à tout le monde",
+"Je n'ai pas compris la fin|Personne n'a compris|Ah ouf, je croyais être le seul|Non, c'est fait exprès",
+"Vous bossez demain ?|Oui, malheureusement|Moi je suis en congé|Quelle chance, profites-en",
+"Le son est trop bas chez moi|Monte le volume|Déjà à fond|Alors c'est ta vieille enceinte",
+"Qui d'autre est venu pour les commentaires ?|Moi, la vidéo je m'en fiche|Les commentaires sont meilleurs que le film|Je confirme",
+"Ça vaut le coup d'acheter ?|Ça dépend de ton budget|Moins de vingt euros|Alors fonce, aucun regret",
+"Désolé du double post|Pas grave|Ça arrive|T'inquiète, on a tous déjà fait ça",
+"Mon cousin dit que c'est truqué|Ton cousin dit toujours ça|C'est vrai, il dit ça de tout|Il est complotiste ou quoi ?",
+"Vous connaissez un bon forum pour apprendre le dessin ?|Cherche des tutos gratuits|Il y en a plein|Merci, je regarde ça ce soir",
+"Ça fait quoi si on appuie sur le gros bouton ?|N'y touche pas|Pourquoi ?|Tu verras...",
+"Quelqu'un a déjà fini le jeu ?|Pas moi|Moi non plus, trop dur|Donc personne, on est d'accord",
+"Mdr je suis mort de rire|Pourquoi, c'était si drôle ?|Non, mais ça fait du bien|Rire pour rien, c'est le meilleur",
+"Il pleut chez vous aussi ?|Non, grand soleil ici|Quelle chance|Vous pouvez pas nous en envoyer un peu ?",
+"Je reviens dans cinq minutes, ne touchez à rien|On touche à tout|Surtout au bouton rouge|Ptdr, soyez sages quand même",
+"Ça fait combien de temps que vous jouez ?|Deux heures|Moi une semaine|Et tu dors quand ?",
+"Question bête : on peut sauvegarder ?|Pas besoin, tout est auto|Ah super|Oui, c'est pratique",
+"Je suis le seul à trouver ça beau ?|Non, c'est magnifique|Les couleurs surtout|Oui, j'adore les taches",
+"Quelqu'un peut résumer ?|Ça résume pas, faut voir|Trop long pour moi|Alors regarde en vitesse x2",
+"Bravo l'artiste !|Merci, c'est gentil|Je dis ça sincèrement|Ça me touche vraiment",
+"On se fait une partie ce soir ?|Je suis dispo après vingt heures|Parfait, moi aussi|À tout à l'heure alors",
+"Vous croyez qu'il va y avoir une suite ?|Je l'espère|Moi je ne parierais pas|Ouais, mais on peut rêver",
+"T'as vu le prix du pain maintenant ?|Ne m'en parle pas|Une baguette à un euro vingt|On vit une époque épique",
+"Je suis perdu, c'est où la sortie ?|Tout droit, puis à droite|Merci beaucoup|Y a pas de quoi",
+"Mon voisin fait du bruit à minuit|T'as essayé de lui parler ?|Oui, il dit qu'il répète|Qu'il répète quoi, la guerre ?",
+"Un café ?|Volontiers, sans sucre|Pareil|Alors on est d'accord sur un point",
+"J'adore cet endroit|Moi aussi, c'est calme|Sauf quand ça explose|Chut, ne dis pas ça",
+"Elle est où la caméra cachée ?|Il n'y a pas de caméra|Alors pourquoi je me sens observé ?|Parce qu'on te regarde, mdr",
+"Il faut liker et s'abonner|Sinon quoi ?|Sinon rien|Alors j'aime bien, mais je m'abonne pas",
+"Ce son me rend dingue|Lequel, le grincement ?|Oui, c'est insupportable|Mets des écouteurs, c'est pire",
+"Tu connais le mot de passe du wifi ?|Il est écrit sur la box|Je vois rien d'écrit|Regarde mieux, il est derrière",
+"Qui a mangé mon yaourt ?|Pas moi|Pas moi non plus|Alors c'est le chat, mdr",
+"Vous avez entendu ce bruit ?|Quel bruit ?|Comme un grondement|Probablement ton ventre",
+"Salut les nouveaux|Salut|Bienvenue ici|Merci, c'est sympa de nous accueillir",
+"Tu crois qu'on peut gagner ?|Gagner quoi ?|Je sais pas, n'importe quoi|Alors oui, on peut tout gagner",
+"Faut qu'on arrête de se disputer|T'as raison|Mais j'avais quand même raison|Et voilà, on recommence",
+"Honnêtement c'était mieux avant|Avant quoi ?|Avant maintenant|Tu dis ça depuis dix ans",
+"Heureusement que les commentaires sont là|Pourquoi ?|Sinon je me serais ennuyé|Moi je viens que pour ça",
+"Dites, on est où exactement ?|Dans une rue, je crois|Ça j'avais compris|Alors pourquoi tu demandes ?",
+"Ça sent quoi, ici ?|Je préfère ne pas savoir|Moi non plus|On change de sujet ?",
+"Il a l'air sympa ce monsieur|Lequel ?|Celui qui sourit|Il sourit tout le temps, c'est suspect",
+"Ça vous dérange si je filme ?|Pour quoi faire ?|Une vidéo souvenir|Alors on fait un coucou",
+"J'ai un doute sur l'orthographe|Quel mot ?|Je ne sais plus lequel|Alors y a pas de doute à avoir",
+"Pour ma part je trouve ça surcoté|Moi aussi, un peu|Mais c'est quand même sympa|Oui, tout est relatif",
+"Il est tard, je file|Déjà ?|J'ai du boulot demain|Dors bien alors, à demain"
+],
+kill: [
+"Oh non, il est mort !|Quoi, comment ça ?|Il vient de tomber d'un coup|Appelez quelqu'un, vite",
+"Mais c'est horrible, pourquoi il fait ça ?|Aucune idée, il est fou|Faut le dire à quelqu'un|À qui ? Y a personne ici",
+"Ptdr il a volé à travers la rue|T'es horrible de rire|Mais c'était drôle|Bon... un peu, je l'avoue",
+"Il va nous tuer tous|Calme-toi, respire|Je peux pas, il est trop fort|Alors cours, ne discute pas",
+"Il ne bouge plus|T'es sûr ?|Regarde, plus rien|Fuyons avant qu'il se réveille",
+"C'est une honte, personne ne fait rien|Fais-le toi-même|Moi ? Avec mes bras de poulet ?|Alors tais-toi et planque-toi",
+"Le gars à 0:42 a pris cher|Lequel ?|Celui qui s'est pris le coup en pleine tête|Ah oui, ça a dû faire mal",
+"Il est KO ou il est mort ?|Les deux, je pense|Ça change quoi ?|Pour lui, pas grand-chose",
+"Encore un de moins|Tu comptes ?|Évidemment, c'est un record|Un record de quoi, de malheur ?",
+"On aurait dû partir plus tôt|Tu l'as dit trois fois|Et j'avais raison trois fois|Oui, mais là c'est trop tard",
+"Sérieux, il y est allé fort|C'est le plus fort du quartier|Du quartier ou de la ville ?|De tout, visiblement",
+"Je veux pas voir ça|Ferme les yeux|Je peux pas, c'est fascinant|C'est ça le problème",
+"Vous avez vu ça ?|Oui, c'était violent|Mais drôle aussi|On est vraiment des monstres"
+],
+chest: [
+"Un coffre !|Qu'est-ce qu'il y a dedans ?|Je sais pas, il est fermé|Cassez-le, on verra bien",
+"C'est un coffre-fort, non ?|Oui, mais où est la clé ?|Probablement chez le monsieur|Lequel ?|Celui qui cogne dessus",
+"Il tape sur le coffre|Il va se faire mal|Ou le coffre va lâcher|Je parie sur le coffre",
+"Il y a sûrement de l'or dedans|Ou des chaussettes|Des chaussettes dans un coffre ?|Chez ma tante, oui",
+"On partage si ça s'ouvre ?|Je veux bien|Moi aussi|Alors on le tient à trois",
+"Regardez, il s'est ouvert !|Il y a quoi ?|Une arme, je crois|Ah super, tout va bien se passer",
+"C'est quoi ce truc qui brille ?|Ça ressemble à un fusil|Ne le touche pas|Trop tard, il l'a pris",
+"Ce coffre est incassable|Il commence à craquer|Là, regarde la fissure|Courage, encore deux coups",
+"Mdr il frappe le coffre comme un fou|Il pense que c'est un ennemi|Ou un trésor|Dans ce jeu c'est pareil",
+"J'ai toujours voulu un coffre|Pour mettre quoi dedans ?|Mes économies|Une pièce d'un euro ?"
+],
+rage: [
+"Regardez ses yeux, ils sont rouges !|C'est la rage|Courons|Trop tard, il nous voit",
+"Il est devenu fou|Il l'était déjà un peu|Mais là c'est pire|Reste calme, parle-lui gentiment",
+"Il casse tout autour de lui|Mais pourquoi ?|Je crois qu'il est énervé|Sans blague, Sherlock",
+"Attention, il est en rage|Je m'en vais|Moi je reste, c'est trop beau|Alors adieu, mon ami",
+"Que quelqu'un l'arrête|Comment ?|Je sais pas, parlez-lui|Dis-lui que le café est prêt",
+"Ça tremble partout|C'est lui ?|Oui, il vibre de colère|Mets-toi à l'abri, vite",
+"Je lui ai rien fait, moi|Moi non plus|Alors pourquoi il nous regarde ?|Parce qu'on est là, c'est tout",
+"On dirait un dessin animé|Sauf que ça fait mal|Ça, c'est pas dans le dessin animé|Ah si, souvent",
+"Quelqu'un a un seau d'eau froide ?|Pourquoi ?|Pour le calmer|Il va se fâcher encore plus",
+"Le pire c'est son sourire|Lequel ?|Celui avant de frapper|Donc il est content ?|Visiblement oui"
+],
+weapon: [
+"Il a une arme !|Quel genre ?|Aucune idée, mais elle est grosse|Planquez-vous derrière moi|Derrière toi ? T'es tout petit",
+"Il a ramassé quelque chose|Une fourchette ?|Une grosse fourchette|Dans ce jeu, c'est une arme sérieuse",
+"Regardez ce qu'il tient|C'est dangereux ?|Je préfère pas savoir|Moi non plus, je pars",
+"Il s'est équipé|Ça sent pas bon|Ça sent jamais bon ici|Alors pourquoi on reste ?"
+],
+gun: [
+"Il tire !|Baissez-vous !|Trop tard, il m'a eu|T'es toujours debout, ça va|Ah oui, juste le courage qui a pris",
+"C'est quoi ce bruit ?|Un flingue|Un vrai ?|Dans le jeu oui, ne t'en fais pas",
+"Il a un pistolet !|Où ça ?|Dans sa main, imbécile|Ah oui, je vois, partons",
+"Pan pan, tout le monde se couche|T'es sérieux ?|Non, mais lui oui|Alors je me couche aussi",
+"Il tire sur tout ce qui bouge|Alors ne bouge pas|Plus facile à dire qu'à faire|Respire doucement, c'est tout"
+],
+vom: [
+"Beurk, il vomit !|C'est dégoûtant|Regarde, il y en a partout|Ne m'en parle pas, j'ai le cœur qui tourne",
+"Ça sent mauvais ici|Il est malade ?|Il a trop mangé|Ou il a mangé quelque chose de louche",
+"Quelqu'un a un mouchoir ?|Pour quoi faire ?|Pour lui|Ah oui, ou pour moi",
+"Pas sur mes chaussures !|Recule alors|Trop tard, c'est fait|Ptdr tes chaussures sont mortes",
+"Il est tout vert|C'est la couleur du moment|Je préfère le rouge|Pas moi, ça me rappelle des trucs"
+]
+};
+const TH = { deck: {}, cool: 0 };
+function thNext(key) { const L = THREADS[key]; if (!L) return null; let d = TH.deck[key]; if (!d || !d.length) { d = TH.deck[key] = L.map((x, i) => i); for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = d[i]; d[i] = d[j]; d[j] = t; } } return L[d.pop()].split('|'); }
+// joue un fil : speakers = tableau de personnages (au moins 2), alternance ; renvoie la duree totale (ms) ou 0 si refuse
+function thPlay(g, key, speakers, cat) {
+  try {
+    if (!speakers || speakers.length < 2) return 0;
+    try { const u = store.get('lines', null); if (u && u[key] && u[key].length && Math.random() < 0.4) return 0; } catch (e) { }   // les lignes de Raphael gardent la priorite
+    const lines = thNext(key); if (!lines) return 0; let at = 0;
+    lines.forEach((tx, i) => {
+      const sp = speakers[i % speakers.length];
+      const go = (n) => { try { if (!sp || sp.dead() || sp.mood === 'fight' || game !== g || g.enemies.indexOf(sp) < 0) return; if (sp.say && sp.say.t > 0) { if (n < 4) setTimeout(() => go(n + 1), 600); return; } sp.thLock = performance.now() + 4000; sp.say = { txt: tx, t: sayDur(tx), cat: cat || 'calm' }; if (key === 'calm' && sp.talk) { sp.facing = (sp.x > speakers[(i + 1) % speakers.length].x) ? -1 : 1; } } catch (e) { } };
+      setTimeout(() => go(0), at);
+      at += Math.max(1700, Math.min(3300, 900 + tx.length * 48));
+    });
+    return at;
+  } catch (e) { return 0; }
+}
+(function () { const sy = Game.prototype.say; Game.prototype.say = function (e, cat) { try { if (e && e.thLock && e.thLock > performance.now()) return; } catch (x) { } return sy.apply(this, arguments); }; })();   // pas d'interjection au milieu d'un fil
 
 
 </script></body></html>
