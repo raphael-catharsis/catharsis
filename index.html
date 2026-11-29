@@ -283,7 +283,7 @@ function sndInit() {
   if (Snd.ready) { if (Snd.ctx.state === 'suspended') Snd.ctx.resume(); return; }
   try {
     Snd.ctx = new (window.AudioContext || window.webkitAudioContext)();
-    Snd.master = Snd.ctx.createGain(); Snd.master.gain.value = 0.8; const lim = Snd.ctx.createDynamicsCompressor(); lim.threshold.value = -8; lim.knee.value = 8; lim.ratio.value = 8; lim.attack.value = 0.005; lim.release.value = 0.25;   /* v129 : limiteur plus doux (avant : coude 0, ratio 20, attaque 2 ms = grésillement en rafale) */ Snd.master.connect(lim); lim.connect(Snd.ctx.destination);   /* limiteur: jamais de clipping, pas de saturation */
+    Snd.master = Snd.ctx.createGain(); Snd.master.gain.value = 0.8; const lim = Snd.ctx.createDynamicsCompressor(); lim.threshold.value = -12; lim.knee.value = 18; lim.ratio.value = 6; lim.attack.value = 0.005; lim.release.value = 0.25;   /* v129 : limiteur plus doux (avant : coude 0, ratio 20, attaque 2 ms = grésillement en rafale) */ Snd.master.connect(lim); lim.connect(Snd.ctx.destination);   /* limiteur: jamais de clipping, pas de saturation */
     buildSounds(); Snd.ready = true; if (Snd.ambientOn) ambientStart();
   } catch (e) { console.warn('audio', e); }
 }
@@ -300,9 +300,14 @@ const pick = a => a[ri(a.length)];
 function voiceFree(max) { const n = performance.now(); const v = Snd.voices || (Snd.voices = []); for (let i = v.length - 1; i >= 0; i--) if (v[i] < n) v.splice(i, 1); return v.length < max; }
 function voiceTake(ms) { (Snd.voices || (Snd.voices = [])).push(performance.now() + ms); }
 function audioAlive() { try { const c = Snd.ctx; if (c && c.state !== 'running') { const n = performance.now(); if (n - (audioAlive.t || 0) > 400) { audioAlive.t = n; c.resume(); } } } catch (e) { } }
+// v138 : aux hauteurs elevees (lecture acceleree) le son se replie (grésillement). Copie filtree passe-bas (7 kHz) construite une fois, utilisee quand le pitch depasse 1,35.
+function lpBuf(buf) {
+  try { if (buf.__lp) return buf.__lp; if (!buf.__lpb) { buf.__lpb = 1; const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (OC) { const oc = new OC(buf.numberOfChannels, buf.length, buf.sampleRate), s = oc.createBufferSource(), f1 = oc.createBiquadFilter(), f2 = oc.createBiquadFilter(); s.buffer = buf; f1.type = f2.type = 'lowpass'; f1.frequency.value = f2.frequency.value = 7000; f1.Q.value = f2.Q.value = 0.6; s.connect(f1); f1.connect(f2); f2.connect(oc.destination); s.start(); const p = oc.startRendering(); if (p && p.then) p.then(r => { buf.__lp = r; }).catch(() => { }); } } } catch (e) { }
+  return buf;
+}
 function play(buf, vol, rate) {
-  if (!Snd.ready || !buf) return; audioAlive(); if (!voiceFree(16)) return;
-  const s = Snd.ctx.createBufferSource(); s.buffer = buf; const pr = (0.9 + Math.random() * 0.2) * (rate || 1); s.playbackRate.value = pr;
+  if (!Snd.ready || !buf) return; audioAlive(); if (!voiceFree(24)) return;
+  const s = Snd.ctx.createBufferSource(); const pr = (0.9 + Math.random() * 0.2) * Math.min(2.6, rate || 1); s.buffer = pr > 1.35 ? lpBuf(buf) : buf; s.playbackRate.value = pr;
   const g = Snd.ctx.createGain(); g.gain.value = vol * Snd.sfxVol; s.connect(g); g.connect(Snd.master);
   voiceTake(buf.duration / pr * 1000 + 150); s.onended = () => { try { s.disconnect(); g.disconnect(); } catch (e) { } }; s.start();
 }
@@ -325,6 +330,8 @@ const SFX = {
   streak(tier) { const B = Snd.B; if (!Snd.ready) return; const k = Math.min(4, Math.max(0, Math.floor((tier - 1) / 2))); play(B.stinger[k], 1); play(pick(B.death), 0.6); later(40, () => play(pick(B.boom), 0.6)); }
 };
 
+// v138 : duree d'affichage d'une bulle proportionnelle au texte (lisible), min 3,4 s, max 7 s
+function sayDur(tx) { return Math.min(7, Math.max(3.4, 1.8 + String(tx || '').length * 0.075)); }
 /* ===================== LOGIQUE ===================== */
 const col = n => { n = n >>> 0; let a = n >>> 24; if (a === 0) a = 255; return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${(a / 255).toFixed(3)})`; };
 const CATALOGS = DATA.cats, SHAPES = DATA.shapes;
@@ -525,7 +532,7 @@ class Game {
   chaos() { return Math.max(0, Math.min(1.6, (this.player.x - 200) / 5000)); }
   speedMul() { return (1 + Math.min(0.5, this.level() * 0.03)) * (0.6 + 0.4 * (this.aggr || 1)); }
   level() { return Math.abs(this.player.x - 200) / 500 + this.time / 45; }
-  say(e, cat, chance) { if (e.dead()) return; if (this.violenceT > 0 && (cat === 'greet' || cat === 'calm')) return; if ((chance === undefined ? 1 : chance) < rnd()) return; if (this.enemies.filter(z => z.say && z.say.t > 0).length >= 5) return; e.say = { txt: lineOf(cat), t: 2.2, cat }; }
+  say(e, cat, chance) { if (e.dead()) return; if (this.violenceT > 0 && (cat === 'greet' || cat === 'calm')) return; if ((chance === undefined ? 1 : chance) < rnd()) return; if (this.enemies.filter(z => z.say && z.say.t > 0).length >= 5) return; { const tx = lineOf(cat); e.say = { txt: tx, t: sayDur(tx), cat }; } }
   provoke(e, dir, k) {
     k = k || 1; e.talk = false; this.violenceT = 45; this.say(e, 'hit', 0.8);
     e.hitSer = (e.hitSer || 0) + 1; if (false) { e.ej = true; e.hitSer = 0; this.provokeEject = [e, dir]; } e.knockVx = dir * C.KNOCKBACK_SPEED * (0.8 + rnd() * 0.5) * k; e.stagT = 0.45 + rnd() * 0.3; e.lean = dir; if (e.ej) { e.knockVx = dir * 1300; e.stagT = 1.1; e.lean = dir * 1.6; e.ej = 'fly'; }
@@ -570,7 +577,7 @@ class Game {
     if (this.violenceT > 0) { e.talk = false; e.soc = undefined; }
     if (e.mood === 'wander' && this.violenceT > 0 && !e.alarmed && Math.abs(ddx) < 420 && Math.abs(ddy) < 120) { e.alarmed = true; e.seen = true; const ra = rnd(); e.mood = ra < 0.15 ? 'fight' : ra < 0.65 ? 'flee' : 'scared'; if (e.mood === 'scared') e.fearT = 0.6 + rnd(); setTimeout(() => this.say(e, e.mood === 'fight' ? 'fight' : 'fear', 0.9), 200 + rnd() * 600); return; }
     if (e.mood === 'wander' && e.talk) {   // petit groupe qui discute
-      e.talkT -= dt; if (e.talkT <= 0) { e.talkT = 4 + rnd() * 3; const dl = DIALOGS[ri(DIALOGS.length)], pa = this.enemies.find(z => z !== e && z.talk && !z.dead()); e.say = { txt: dl[0], t: 2.2, cat: 'calm' }; if (pa) setTimeout(() => { if (!pa.dead() && pa.talk) pa.say = { txt: dl[1], t: 2.2, cat: 'calm' }; }, 1300); }
+      e.talkT -= dt; if (e.talkT <= 0) { e.talkT = 6 + rnd() * 3; const dl = DIALOGS[ri(DIALOGS.length)], pa = this.enemies.find(z => z !== e && z.talk && !z.dead()); e.say = { txt: dl[0], t: sayDur(dl[0]), cat: 'calm' }; if (pa) setTimeout(() => { if (!pa.dead() && pa.talk) pa.say = { txt: dl[1], t: sayDur(dl[1]), cat: 'calm' }; }, Math.min(3200, 1300 + dl[0].length * 40)); }
       e.facing = (e.x > ((this.enemies.find(z => z !== e && z.talk && !z.dead()) || p).x)) ? -1 : 1; e.moving = false; if (Math.abs(ddx) > 330) return;
     }
     if (e.mood === 'wander' && !e.seen && Math.abs(ddx) < 260 && Math.abs(ddy) < 60) { e.seen = true; e.facing = ddx >= 0 ? 1 : -1; const r1 = rnd(); this.say(e, (this.aggr || 1) > 1.2 ? (e.pers === 1 ? (r1 < 0.5 ? 'fight' : 'greet') : (r1 < 0.4 ? 'fear' : 'greet')) : 'greet', 0.85); }
@@ -683,7 +690,7 @@ class Game {
     for (let i = this.booms.length - 1; i >= 0; i--) { const b = this.booms[i]; b.t += dt; if (b.t > 0.7) this.booms.splice(i, 1); }
     for (let i = this.drops.length - 1; i >= 0; i--) {
       const d = this.drops[i]; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; d.vz -= 700 * dt;
-      { const p = this.player; if (false && d.color === 0 && d.src !== p && !d.hitP && !p.dead() && Math.abs(d.x - p.x) < 16 && Math.abs(d.y - p.y) < 10 && d.z - (p.z || 0) > 4 && d.z - (p.z || 0) < 80 && Math.random() < 0.18) {   /* eclaboussure qui colle sur le perso */
+      { const p = this.player; if (d.color === 0 && d.src !== p && !d.hitP && !p.dead() && Math.abs(d.x - p.x) < 22 && Math.abs(d.y - p.y) < 14 && d.z - (p.z || 0) > 4 && d.z - (p.z || 0) < 80 && Math.random() < 0.3) {   /* v138 : reactive a la demande de Raphael : les giclures de sang tachent le perso et restent (plafond 90 taches, les plus anciennes partent en premier) */
         d.hitP = 1; p.spots = p.spots || []; p.spots.push({ dx: Math.max(-14, Math.min(14, d.x - p.x)) * (p.facing || 1), dz: Math.max(6, Math.min(78, d.z - (p.z || 0))), type: 'p', t: 0, born: performance.now() / 1000, r: 1.5 + Math.pow(Math.random(), 1.5) * 4.5 }); if (p.spots.length > 90) p.spots.shift(); } }
       if (d.z <= 0) { if (d.color === 0) this.addSplat(d.x, d.y, d.r * 1.6); this.drops.splice(i, 1); }
     }
@@ -1288,7 +1295,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v137';
+const VERSION = 'v138';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1477,9 +1484,9 @@ let myHitBuf = null, myHitSrc = null, myHitG = null;
 async function loadMyHit() { if (myHitBuf || !Snd.ctx) return; try { myHitBuf = await sbBuffer(store.get('hitSel', 0)); } catch (e) { } }
 function playMyHit() {
   if (!store.get('myhit', true) || !Snd.ready) return; if (!myHitBuf) { if (!loadMyHit.tried) { loadMyHit.tried = 1; loadMyHit().then(playMyHit); } return; }
-  const now = performance.now(); if (now - (playMyHit.last || 0) > 1000) playMyHit.combo = 0; playMyHit.last = now; const cb = playMyHit.combo++; const rate = 1 + (store.get('rateMax', 3) - 1) * Math.min(1, cb / 100);
-  try { if (myHitSrc) { myHitG.gain.setTargetAtTime(0, Snd.ctx.currentTime, 0.02); } } catch (e) { }
-  const s = Snd.ctx.createBufferSource(); s.buffer = myHitBuf; s.playbackRate.value = rate; const g = Snd.ctx.createGain(); const t = Snd.ctx.currentTime;
+  const now = performance.now(); if (now - (playMyHit.last || 0) > 1000) playMyHit.combo = 0; playMyHit.last = now; const cb = playMyHit.combo++; const rate = Math.min(2.4, 1 + (store.get('rateMax', 3) - 1) * Math.min(1, cb / 100));   /* v138 : plafond de pitch (au-dela, repliement/grésillement) */
+  try { if (myHitSrc) { const tt = Snd.ctx.currentTime, gp = myHitG.gain; gp.cancelScheduledValues(tt); gp.setValueAtTime(Math.max(0.0001, gp.value), tt); gp.linearRampToValueAtTime(0, tt + 0.05); try { myHitSrc.stop(tt + 0.07); } catch (e2) { } } } catch (e) { }   /* v138 : fondu propre de l'ancien son (plus de coupure sechee/clic quand les coups s'enchainent) */
+  const s = Snd.ctx.createBufferSource(); s.buffer = rate > 1.35 ? lpBuf(myHitBuf) : myHitBuf; s.playbackRate.value = rate; const g = Snd.ctx.createGain(); const t = Snd.ctx.currentTime;
   g.gain.setValueAtTime(Snd.sfxVol * 1.2, t); g.gain.setValueAtTime(Snd.sfxVol * 1.2, t + 0.3); g.gain.linearRampToValueAtTime(0, t + 0.6); s.connect(g); g.connect(hitDG()); s.start(); s.stop(t + 0.65);   /* v114 : la queue du son se coupe vite (0,6 s) */ myHitSrc = s; myHitG = g;
 }
 { const oh2 = SFX.hit; SFX.hit = function (k, d, p) { if (store.get('hitOff', false)) return; if (!p) playMyHit(); oh2(k, d, p); }; }
@@ -3118,12 +3125,13 @@ function melPan(semi) {
   return Math.max(-0.95, Math.min(0.95, p));
 }
 function melBell(c, f, vol, dur, t, pan, k) {
+  while (f > 2400) f /= 2;
   const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   const pn = c.createStereoPanner ? c.createStereoPanner() : null; if (pn) pn.pan.value = pan;
   const out = pn || g; if (pn) g.connect(pn); out.connect(Snd.master); out.connect(melRev(c, 0.6 + 0.4 * k)); const ec = melEcho(c); const eg = c.createGain(); eg.gain.value = 0.6; out.connect(eg); eg.connect(ec);
   const parts = [[1, 1, 1], [2.76, 0.32, 0.45], [5.4, 0.12, 0.22]], oscs = [];
-  for (const [r, a, dk] of parts) { const o = c.createOscillator(), pg = c.createGain(); o.type = 'sine'; o.frequency.value = f * r; pg.gain.setValueAtTime(a, t); pg.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(0.08, dur * dk)); o.connect(pg); pg.connect(g); oscs.push([o, pg]); }
-  MEL.act = (MEL.act || 0) + 1; oscs[0][0].onended = () => { MEL.act--; try { for (const [o, pg] of oscs) { o.disconnect(); pg.disconnect(); } g.disconnect(); if (pn) pn.disconnect(); eg.disconnect(); } catch (e) { } };
+  for (const [r, a, dk] of parts) { if (f * r > 9000) continue; const o = c.createOscillator(), pg = c.createGain(); o.type = 'sine'; o.frequency.value = f * r; pg.gain.setValueAtTime(a, t); pg.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(0.08, dur * dk)); o.connect(pg); pg.connect(g); oscs.push([o, pg]); }
+  MEL.act = (MEL.act || 0) + 1; let freed = false; const free = () => { if (!freed) { freed = true; MEL.act = Math.max(0, MEL.act - 1); } }; setTimeout(free, (dur + 0.6) * 1000); oscs[0][0].onended = () => { free(); try { for (const [o, pg] of oscs) { o.disconnect(); pg.disconnect(); } g.disconnect(); if (pn) pn.disconnect(); eg.disconnect(); } catch (e) { } };
   for (const [o] of oscs) { o.start(t); o.stop(t + dur + 0.03); }
 }
 function melodyNote() {
@@ -3133,10 +3141,10 @@ function melodyNote() {
     if (gap > 2.5) { MEL.i = 0; MEL.chain = 0; MEL.seq = melPick(); }
     else if (gap > 0.6) MEL.chain = Math.max(0, MEL.chain - (gap - 0.6) * 8);
     MEL.chain = Math.min(30, MEL.chain + 1);
-    if ((MEL.act || 0) >= 7) { MEL.i = (MEL.i + 1) % (MEL.seq || MEL_FJ).length; return; }
+    if ((MEL.act || 0) >= 16) { MEL.i = (MEL.i + 1) % (MEL.seq || MEL_FJ).length; return; }   // v138 : la note de melodie n'est jamais bloquee avant 16 voix (securite seulement)
     const seq = MEL.seq || MEL_FJ, semi = seq[MEL.i], ni = MEL.i; MEL.i = (MEL.i + 1) % seq.length;
     if (ni === 0 || MEL.key == null) { MEL.key = [-5, -3, -2, 0, 0, 2, 3, 5][Math.floor(Math.random() * 8)]; MEL.style = Math.floor(Math.random() * 4); }   // v137 : tonalite et style d'accompagnement differents a chaque reprise
-    const f = 261.63 * Math.pow(2, (semi + MEL.key) / 12) * 2;
+    let f = 261.63 * Math.pow(2, (semi + MEL.key) / 12) * 2; while (f > 1500) f /= 2;   // v138 : jamais trop aigu (repli d'une octave) : plus d'aliasing/grésillement
     const k = MEL.chain / 30, vol = Math.min(0.55, (0.27 + 0.17 * Math.pow(k, 0.8)) * melVel()) * (Snd.sfxVol || 0.35) / 0.35, dur = Math.max(0.25, Math.min(0.5, gap * 1.2)), t = c.currentTime;
     const pan = melPan(semi);
     melBell(c, f, vol, dur, t, pan, k);   // melodie
@@ -3457,7 +3465,7 @@ const AUDIOSTAT = { alive: new Set(), created: 0, ended: 0, forced: 0, resumes: 
         try {
           AUDIOSTAT.created++; AUDIOSTAT.alive.add(n); if (AUDIOSTAT.alive.size > AUDIOSTAT.maxAlive) AUDIOSTAT.maxAlive = AUDIOSTAT.alive.size;
           n.addEventListener('ended', () => { AUDIOSTAT.ended++; AUDIOSTAT.alive.delete(n); });
-          if (AUDIOSTAT.alive.size > 70) {
+          if (AUDIOSTAT.alive.size > 130) {
             let k = 0; for (const x of AUDIOSTAT.alive) { if (x === n) continue; if (x.loop || x === (Snd.ambNode && Snd.ambNode.s)) continue; try { x.stop(); } catch (e) { } AUDIOSTAT.alive.delete(x); AUDIOSTAT.forced++; if (++k >= 10) break; }
           }
         } catch (e) { }
@@ -3544,9 +3552,9 @@ function lootTake(g, l) {
   else { g.tokens = (g.tokens || 0) + 5; g.notice = '+5 TOKENS'; g.noticeT = 2; }
   try { SFX.streak(1); } catch (e) { }
 }
-function drawChests(c, g, camX, viewW) {
+function drawChests(c, g, camX, viewW, part) {
   if (!g.chests) return; const t = g.time || 0;
-  for (const k of g.chests) {
+  if (part !== 'loot') for (const k of g.chests) {
     if (k.x < camX - 60 || k.x > camX + viewW + 60) continue; const sh = k.shk > 0 ? Math.sin(k.shk * 70) * 3 : 0, x = k.x + sh, y = k.y, w = 44, h = 30;
     c.save(); c.globalAlpha = k.open ? Math.max(0, 1 - k.ot / 0.6) : 1; c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.ellipse(x, y + 1, 26, 6, 0, 0, 7); c.fill();
     c.fillStyle = '#000'; c.fillRect(x - w / 2 - 2, y - h - 2, w + 4, h + 3); c.fillStyle = '#8B5A2B'; c.fillRect(x - w / 2, y - h, w, h); c.fillStyle = '#A8733A'; c.fillRect(x - w / 2, y - h, w, 11);
@@ -3556,7 +3564,7 @@ function drawChests(c, g, camX, viewW) {
     const fr0 = Math.max(0, k.hp / k.max); if (!k.open) { c.fillStyle = '#000'; c.fillRect(x - 17, y - h - 12, 34, 5); c.fillStyle = '#E53935'; c.fillRect(x - 16, y - h - 11, 32 * fr0, 3); if (fr0 < 0.66) { c.strokeStyle = '#000'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x - 12, y - h + 2); c.lineTo(x - 6, y - h + 12); c.lineTo(x - 12, y - 6); c.stroke(); } if (fr0 < 0.33) { c.beginPath(); c.moveTo(x + 10, y - h + 4); c.lineTo(x + 4, y - 16); c.lineTo(x + 12, y - 6); c.stroke(); } }
     c.restore();
   }
-  for (const l of g.loot) {
+  if (part !== 'chests') for (const l of g.loot) {
     if (l.x < camX - 60 || l.x > camX + viewW + 60) continue; const bob = Math.sin(t * 5 + l.x) * 3, x = l.x, y = l.y - 14 - bob, pu = 0.5 + 0.5 * Math.sin(t * 6);
     c.save(); c.globalAlpha = 0.25 + 0.2 * pu; c.fillStyle = l.col; c.beginPath(); c.arc(x, y, 30 + 6 * pu, 0, 7); c.fill(); c.globalAlpha = 0.9; c.strokeStyle = l.col; c.lineWidth = 2.5; c.beginPath(); c.arc(x, y, 24 + 4 * pu, 0, 7); c.stroke();
     for (let q = 0; q < 4; q++) { const a = t * 2 + q * 1.57; c.fillStyle = '#fff'; c.fillRect(x + Math.cos(a) * 27 - 1.5, y + Math.sin(a) * 27 - 1.5, 3, 3); }
@@ -3567,7 +3575,9 @@ function drawChests(c, g, camX, viewW) {
     c.restore();
   }
 }
-{ const dw0 = drawWorld; drawWorld = function (c, g, camX, viewW) { const r = dw0.apply(this, arguments); try { drawChests(c, g, camX, viewW); } catch (e) { } return r; }; }
+{ const dw0 = drawWorld; drawWorld = function (c, g, camX, viewW) { const r = dw0.apply(this, arguments); try { drawChests(c, g, camX, viewW, 'loot'); } catch (e) { } return r; }; }
+// v138 : les coffres sont dessines AVANT les personnages (couche du sol), donc derriere eux ; l'objet au sol (butin + aura) reste au-dessus.
+GROUND_LAYERS.push(function (c, g, camX, viewW) { try { drawChests(c, g, camX, viewW, 'chests'); } catch (e) { } });
 { const dh0 = drawHud; drawHud = function (c, g, w, h, s) {
   const r = dh0.apply(this, arguments);
   try {
@@ -3591,12 +3601,12 @@ function drawChests(c, g, camX, viewW) {
   };
 })();
 
-// v136 : une bulle en attente (say.q) ne perd pas de temps ; au bout de 6 s d'attente elle est abandonnee.
+// v136 : une bulle en attente (say.q) ne perd pas de temps ; au bout de 10 s d'attente elle est abandonnee.
 (function () {
   const u = Game.prototype.update;
   Game.prototype.update = function (dt) {
     const r = u.apply(this, arguments);
-    try { for (const e of this.enemies) { const s = e.say; if (s && s.t > 0 && s.q && !s.sh) { s.qw = (s.qw || 0) + dt; if (s.qw > 6) s.t = 0; else s.t += dt; } } } catch (x) { }
+    try { for (const e of this.enemies) { const s = e.say; if (s && s.t > 0 && s.q && !s.sh) { s.qw = (s.qw || 0) + dt; if (s.qw > 10) s.t = 0; else s.t += dt; } } } catch (x) { }
     return r;
   };
 })();
@@ -3624,6 +3634,78 @@ function abudOk(max) {
     const wrapK = (name, max, re) => { try { const f = eval(name); if (typeof f !== 'function') return; const w = function (k) { if (re.test(k) && !abudOk(max)) return; return f.apply(this, arguments); }; eval(name + ' = w'); } catch (e) { } };
     wrap('gooSnd', 16); wrapK('pistPlay', 20, /^impacts$/); wrap('rsfxPlay', 14); wrap('gooNoise', 14); wrap('vmBurp', 4);
   } catch (e) { }
+})();
+
+// v138 : tir rapide. (1) Les autres armes a feu (hors pistolet et M16 REEL, qui ont deja leur pool de 5 voix avec fondu) ne rejouent pas leur son moins de 45 ms apres le precedent (le TIR, lui, n'est pas touche).
+// (2) Surveillance du contexte audio : s'il est "running" mais que son horloge n'avance plus pendant ~2 s, on le relance (suspend puis resume) ; il est aussi repris s'il est suspendu/interrompu.
+(function () {
+  try {
+    const g0 = window.gunSnd, last = { t: 0 };
+    if (typeof g0 === 'function') window.gunSnd = function (w) { if (w && !w.pist && !w.m16r) { const n = performance.now(); if (n - last.t < 45) return; last.t = n; } return g0.apply(this, arguments); };
+  } catch (e) { }
+  let lt = -1, same = 0;
+  setInterval(() => {
+    try {
+      const c = Snd && Snd.ctx; if (!c || document.hidden) { same = 0; return; }
+      if (c.state === 'running') { if (c.currentTime === lt) { if (++same >= 2) { same = 0; const p = c.suspend(); if (p && p.then) p.then(() => c.resume()).catch(() => { }); } } else same = 0; lt = c.currentTime; }
+      else { same = 0; const p = c.resume(); if (p && p.catch) p.catch(() => { }); }
+    } catch (e) { }
+  }, 1000);
+})();
+
+// v138 : dialogues contextuels LOCAUX (pas une IA en ligne : regles + evenements + repliques enchainees, sans aucun compte ni reseau).
+// 1) aucune replique ne revient avant ~16 autres ; 2) les reactions dependent de ce qui vient de se passer (mort, coffre, rage, arme, vomi, coup recu selon l'arme) ;
+// 3) une replique appelle une reponse logique d'un voisin ; 4) conversations calmes en paires question/reponse coherentes ; 5) separation douce entre personnages proches.
+const CXD = { recent: [], t: 0, kills: -1, rage: false, vom: false, pf: false, cool: 0 };
+function cxPick(arr) { let l = arr[0]; for (let i = 0; i < 8; i++) { l = arr[Math.floor(Math.random() * arr.length)]; if (CXD.recent.indexOf(l) < 0) break; } CXD.recent.push(l); if (CXD.recent.length > 16) CXD.recent.shift(); return l; }
+(function () { const lo = lineOf; lineOf = function (cat) { let l = lo(cat), n = 0; while (CXD.recent.indexOf(l) >= 0 && n++ < 6) l = lo(cat); CXD.recent.push(l); if (CXD.recent.length > 16) CXD.recent.shift(); return l; }; })();
+// paires de conversation coherentes (la reponse suit la question)
+DIALOGS.push(['Tu as pris ton parapluie ?', 'Non, il ne pleut pas.'], ['Tu connais un bon boulanger ?', 'Oui, celui du coin, il est excellent.'], ['Il est quelle heure ?', 'Presque midi, on mange ?'],
+  ['Tu as fini ton travail ?', 'Presque, encore une heure.'], ['Tu as vu mon voisin ?', 'Celui qui joue du piano ? Oui, hier.'], ['Ça fait longtemps, dis donc !', 'Oui, au moins un an !'],
+  ['Tu pars en vacances ?', 'Oui, à la mer en juillet.'], ['Tu as mangé ?', 'Pas encore, et toi ?'], ['Tu aimes ce quartier ?', 'Beaucoup, il est calme.'], ['Tu as vu le prix des tomates ?', 'Oui, c\'est n\'importe quoi.'],
+  ['On se voit samedi ?', 'Avec plaisir, quelle heure ?'], ['Ton chien va bien ?', 'Oui, il court partout !'], ['Je cherche la rue de la Paix', 'Tout droit, puis à gauche.'], ['Tu as des nouvelles de Marie ?', 'Elle déménage le mois prochain.'],
+  ['Il fait chaud aujourd\'hui', 'Oui, un café glacé ?'], ['Tu as vu ce film ?', 'Oui, la fin m\'a surpris.']);
+const CXR = {   // [reaction d'un temoin, reponse d'un voisin]
+  kill: [['Il l\'a tué !', 'Fuyons, vite !'], ['Oh non, il est mort !', 'Appelez quelqu\'un !'], ['C\'est un monstre !', 'Éloignons-nous !'], ['Il a frappé trop fort !', 'Il est complètement fou !']],
+  chest: [['Un coffre !', 'Qu\'est-ce qu\'il y a dedans ?'], ['Il a ouvert le coffre !', 'Il a eu de la chance.'], ['Regardez, un trésor !', 'Ne le laissons pas tout prendre !']],
+  rage: [['Il est devenu fou !', 'Courons !'], ['Regardez ses yeux !', 'Il va tout casser !'], ['Il est en rage !', 'Ne le regarde pas !']],
+  weapon: [['Il a ramassé une arme !', 'Planquons-nous !'], ['Il est armé maintenant !', 'On est mal...']],
+  gun: [['Il a un flingue !', 'À couvert !'], ['Il tire !', 'Baissez-vous !']],
+  vom: [['Beurk, il vomit !', 'C\'est dégoûtant !'], ['Quelle horreur, pas ici !', 'Vite, un seau !']]
+};
+const CXH = { gun: ['Aïe, une balle !', 'Il tire sur nous !', 'Ça fait mal, ce truc !'], fork: ['Aïe, il m\'a piqué !', 'Ma fourchette... pas ça !', 'Ça pique !'], fist: ['Aïe, mon nez !', 'Pourquoi tu me tapes ?!', 'Arrête de frapper !'] };
+function cxSay(e, txt, cat) { try { if (!e || e.dead() || (e.say && e.say.t > 0)) return false; const n = game.enemies.filter(z => z.say && z.say.t > 0).length; if (n >= 6) return false; e.say = { txt, t: sayDur(txt), cat: cat || 'fear' }; return true; } catch (x) { return false; } }
+function cxReact(g, key, x) {
+  if (CXD.cool > 0) return; const pairs = CXR[key]; if (!pairs) return;
+  const near = g.enemies.filter(e => !e.dead() && Math.abs(e.x - x) < 420 && !(e.say && e.say.t > 0)).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x)); if (!near.length) return;
+  const p = pairs[Math.floor(Math.random() * pairs.length)]; if (CXD.recent.indexOf(p[0]) >= 0 && Math.random() < 0.7) return;
+  if (cxSay(near[0], p[0])) { CXD.recent.push(p[0]); if (CXD.recent.length > 16) CXD.recent.shift(); CXD.cool = 3.5;
+    if (near[1]) { const r = near[1], d = Math.min(3200, 1200 + p[0].length * 45); setTimeout(() => { try { cxSay(r, p[1]); } catch (e) { } }, d); } }
+}
+(function () {
+  const sy = Game.prototype.say;
+  Game.prototype.say = function (e, cat, chance) {   // coup recu : replique selon l'arme utilisee par le joueur
+    try { if (cat === 'hit' && Math.random() < 0.7 && !(NET.on && NET.role === 'guest') && !e.dead() && !(e.say && e.say.t > 0) && (chance === undefined ? 1 : chance) >= Math.random() && this.enemies.filter(z => z.say && z.say.t > 0).length < 5) {
+      const w = this.weapon, f = w ? (w.gun ? 'gun' : (/FOURCH/i.test(w.name || '') ? 'fork' : 'fist')) : 'fist', tx = cxPick(CXH[f]); e.say = { txt: tx, t: sayDur(tx), cat: 'hit' }; return; } } catch (x) { }
+    return sy.apply(this, arguments);
+  };
+  const u = Game.prototype.update;
+  Game.prototype.update = function (dt) {
+    const r = u.apply(this, arguments);
+    try {
+      if (NET.on && NET.role === 'guest') return r; const g = this, p = g.player; CXD.cool = Math.max(0, CXD.cool - dt);
+      if (CXD.kills < 0 || g.kills < CXD.kills) CXD.kills = g.kills | 0;
+      if ((g.kills | 0) > CXD.kills) { CXD.kills = g.kills | 0; const v = g.enemies.filter(e => e.dead()).sort((a, b) => (a.deadTimer || 0) - (b.deadTimer || 0))[0]; cxReact(g, 'kill', v ? v.x : p.x); }
+      if (g.chests) for (const k of g.chests) if (k.open && !k.cxo) { k.cxo = 1; cxReact(g, 'chest', k.x); }
+      const rg = (g.rageS || 0) >= 10; if (rg && !CXD.rage) cxReact(g, 'rage', p.x); CXD.rage = rg;
+      const vm = (typeof VM !== 'undefined' && VM.held && VM.go); if (vm && !CXD.vom) cxReact(g, 'vom', p.x); CXD.vom = !!vm;
+      const pf = (g.pickFlash || 0) > 0.15; if (pf && !CXD.pf) cxReact(g, g.weapon && g.weapon.gun ? 'gun' : 'weapon', p.x); CXD.pf = pf;
+      // separation douce : deux personnages ne se superposent pas
+      const es = g.enemies; for (let i = 0; i < es.length; i++) { const a = es[i]; if (a.dead() || a.ej) continue; for (let j = i + 1; j < es.length; j++) { const b = es[j]; if (b.dead() || b.ej) continue; const dx = b.x - a.x, dy = b.y - a.y;
+        if (Math.abs(dx) < 30 && Math.abs(dy) < 9 && !(a.attackTimer > 0) && !(b.attackTimer > 0)) { const s = (dx >= 0 ? 1 : -1) * Math.min(1, (30 - Math.abs(dx)) / 30) * 55 * dt; a.x -= s; b.x += s; } } }
+    } catch (x) { }
+    return r;
+  };
 })();
 
 
