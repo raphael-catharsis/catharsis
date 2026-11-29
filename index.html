@@ -1205,7 +1205,16 @@ function drawWorld(c, g, camX, viewW) {
   const all = g.enemies.concat([g.player]).sort((a, b) => a.y - b.y);
   for (const f of all) if (!f.exploded) drawFighter(c, f, g.time);
   BUBR.length = 0;
-  for (const f of g.enemies) if (f.say && f.say.t > 0 && !f.dead() && f.x > camX - 100 && f.x < camX + viewW + 100) drawBubble(c, f);
+  { // v136 : jamais deux bulles superposees. Les bulles deja affichees gardent leur place ; une nouvelle bulle qui chevaucherait attend (son minuteur est gele) jusqu'a ce que la place se libere.
+    const vis = g.enemies.filter(f => f.say && f.say.t > 0 && !f.dead() && f.x > camX - 100 && f.x < camX + viewW + 100), rects = [];
+    c.save(); c.font = 'bold 15px sans-serif';
+    const rc = f => { const w = c.measureText(f.say.txt).width + 14, x = f.x, y = f.y - f.z - 96; return { x0: x - w / 2 - 6, x1: x + w / 2 + 6, y0: y - 24 - 4, y1: y + 12 }; };
+    const hit = (r) => rects.some(q => r.x0 < q.x1 && r.x1 > q.x0 && r.y0 < q.y1 && r.y1 > q.y0);
+    for (const f of vis) if (f.say.sh) { const r = rc(f); rects.push(r); }
+    vis.filter(f => !f.say.sh).sort((a, b) => (b.say.qw || 0) - (a.say.qw || 0)).forEach(f => { const r = rc(f); if (!hit(r)) { f.say.sh = true; f.say.q = false; rects.push(r); } else f.say.q = true; });
+    c.restore();
+    for (const f of vis) if (f.say.sh) drawBubble(c, f);
+  }
   for (const d of g.drops) {
     if (d.r >= 5) { c.fillStyle = d.color ? col(d.color) : th('#8A0010'); fr(c, d.x - d.r * .7, d.y - d.z - d.r * .7, d.x + d.r * .7, d.y - d.z + d.r * .7); continue; }
     c.lineCap = 'round'; c.lineWidth = Math.max(1.2, d.r * .8); c.strokeStyle = d.spark ? '#FFD060' : th('#C4001A'); ln(c, d.x, d.y - d.z, d.x - d.vx * .045, d.y - d.z + (d.vz - d.vy) * .045);
@@ -1279,7 +1288,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v135';
+const VERSION = 'v136';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -3549,6 +3558,16 @@ function drawChests(c, g, camX, viewW) {
       was = on;
     } catch (e) { }
     return u.apply(this, arguments);
+  };
+})();
+
+// v136 : une bulle en attente (say.q) ne perd pas de temps ; au bout de 6 s d'attente elle est abandonnee.
+(function () {
+  const u = Game.prototype.update;
+  Game.prototype.update = function (dt) {
+    const r = u.apply(this, arguments);
+    try { for (const e of this.enemies) { const s = e.say; if (s && s.t > 0 && s.q && !s.sh) { s.qw = (s.qw || 0) + dt; if (s.qw > 6) s.t = 0; else s.t += dt; } } } catch (x) { }
+    return r;
   };
 })();
 
