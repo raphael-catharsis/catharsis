@@ -1318,7 +1318,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v142';
+const VERSION = 'v143';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1569,7 +1569,7 @@ function drawDpad(c) {
 /* barre d'armes en bas : glisser le doigt, l'arme sous le doigt s'equipe */
 let barPtr = null, barL = 0, barT = 0, barW = 0, barH = 0;
 let barScroll = 0, barDrag = false, barX0 = 0, barS0 = 0, barCell = 0, barTotal = 0;
-function barIdx() { const it = game.cat().items, o = []; for (let i = 0; i < it.length; i++) { const d = it[i]; if (d.fixed0 || (game.found && game.found[i]) || (game.owned && game.owned[i])) o.push(i); } return o; }   /* v134 : la barre ne montre que poing, fourchette, 9mm + armes trouvees/achetees */
+function barIdx() { const it = game.cat().items, o = []; for (let i = 0; i < it.length; i++) { const d = it[i]; if (d.name === 'KALACHNIKOV' || (d.name === 'M16' && !d.m16r)) continue; if (d.fixed0 || (game.found && game.found[i]) || (game.owned && game.owned[i])) o.push(i); }   /* v143 : plus d'armes pixel */ return o; }   /* v134 : la barre ne montre que poing, fourchette, 9mm + armes trouvees/achetees */
 function layoutBar() { const n = barIdx().length + 1; barCell = Math.min(H * 0.16, W * 0.5 / 5); barTotal = barCell * n; barW = Math.min(barTotal, Math.floor(W * 0.55 / barCell) * barCell); barH = barCell; barL = (W - barW) / 2; barT = H - barH - H * 0.02; barScroll = Math.max(0, Math.min(barTotal - barW, barScroll)); }
 function inBar(x, y) { layoutBar(); return x >= barL - barH * .2 && x <= barL + barW + barH * .2 && y >= barT - barH * .25; }
 function barSelect(x) {
@@ -3529,7 +3529,7 @@ function magOf(w) { if (!w || !w.gun || w.pist) return null; return MAGS[w.name]
 function chOn() { return !(typeof NET !== 'undefined' && NET.on); }
 (function () {
   // --- armes a coffre uniquement
-  const items = ARSENAL.items; for (const d of items) if (d.m16r || d.name === 'M16') d.chestOnly = true;
+  const items = ARSENAL.items; for (const d of items) if (d.m16r || d.name === 'M16' || d.name === 'KALACHNIKOV') d.chestOnly = true;
   const io0 = Game.prototype.isOwned; Game.prototype.isOwned = function (i) { const d = this.cat().items[i]; if (d && d.chestOnly) return !!(this.found && this.found[i]); return io0.call(this, i); };
   const by0 = Game.prototype.buy; Game.prototype.buy = function (i) { const d = this.cat().items[i]; if (d && d.chestOnly && !(this.found && this.found[i])) { toast(d.name + ' : a trouver dans un coffre'); return false; } return by0.apply(this, arguments); };
   // --- remise a zero
@@ -3578,7 +3578,7 @@ function chestHit(g, c, dmg) {
 function chestLoot(g, c) {
   const items = ARSENAL.items, r = Math.random(); let l = null;
   if (r < 0.5) {
-    const pool = []; items.forEach((d, i) => { if (d.fixed0 || d.placeholder) return; pool.push(i); });
+    const pool = []; items.forEach((d, i) => { if (!d.m16r) return; pool.push(i); });   // v143 : seul le M16 image sort des coffres (plus d'arme pixel)
     const m16 = items.findIndex(d => d.m16r); let i = (m16 >= 0 && Math.random() < 0.35) ? m16 : pool[Math.floor(Math.random() * pool.length)];
     if (i != null && i >= 0 && items[i].name === 'M16' && !items[i].m16r && m16 >= 0) i = m16;   // v142 : le M16 de base = l'image PNG, jamais le dessin pixel
     if (i != null && i >= 0) l = { kind: 'w', i, x: c.x, y: c.y, col: '#FFD24A' };
