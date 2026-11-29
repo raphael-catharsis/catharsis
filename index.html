@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Catharsis Sandbox</title>
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><script>window.goatcounter={allow_local:location.protocol==='file:'}</script><script data-goatcounter="https://raphael-catharsis.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script><title>Catharsis Sandbox</title>
 <style>html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;font-family:sans-serif}
 #vid{position:fixed;inset:0;z-index:0}#vid iframe{width:100%;height:100%;border:0;pointer-events:none}
 #cv{position:fixed;inset:0;z-index:1;touch-action:none}
@@ -1318,7 +1318,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v144';
+const VERSION = 'v145';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1742,6 +1742,15 @@ function goLandscape() {
 }
 document.getElementById('fs').addEventListener('click', e => { e.stopPropagation(); goLandscape(); });
 document.getElementById('fs').addEventListener('pointerdown', e => e.stopPropagation());
+// v145 : compteur anonyme (GoatCounter, sans cookie) : une fois par ouverture, evenement "partie" au premier toucher ; affiche en petit le nombre de visiteurs. Silencieux si le service est injoignable.
+(function () {
+  try {
+    const d = document.createElement('div'); d.id = 'plc'; d.style.cssText = 'position:fixed;top:2px;left:50%;transform:translateX(-50%);z-index:3;font:11px sans-serif;color:rgba(255,255,255,.75);text-shadow:0 0 3px #000,0 0 3px #000;pointer-events:none;display:none'; document.body.appendChild(d);
+    fetch('https://raphael-catharsis.goatcounter.com/counter/TOTAL.json').then(r => r.json()).then(j => { const n = parseInt(j && j.count_unique, 10); if (n > 0) { d.textContent = n + (n > 1 ? ' joueurs' : ' joueur'); d.style.display = 'block'; } }).catch(() => { });
+    let sent = false;
+    addEventListener('pointerdown', () => { if (sent) return; sent = true; try { if (window.goatcounter && goatcounter.count) goatcounter.count({ path: 'partie-lancee', title: 'Partie lancee', event: true }); } catch (e) { } }, { capture: true, passive: true });
+  } catch (e) { }
+})();
 // v144 : si l'ecran ne tourne pas (navigateur integre de Messenger/Facebook/Instagram, rotation verrouillee), on peut jouer en portrait ou ouvrir dans le navigateur
 (function () {
   const ua = navigator.userAgent || '', inapp = /FBAN|FBAV|FB_IAB|FBIOS|Messenger|Instagram|Snapchat|Line\//i.test(ua), m = document.getElementById('rotmsg'), b = document.getElementById('rotgo');
