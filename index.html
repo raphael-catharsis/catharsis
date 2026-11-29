@@ -1279,7 +1279,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v133';
+const VERSION = 'v135';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1530,18 +1530,19 @@ function drawDpad(c) {
 /* barre d'armes en bas : glisser le doigt, l'arme sous le doigt s'equipe */
 let barPtr = null, barL = 0, barT = 0, barW = 0, barH = 0;
 let barScroll = 0, barDrag = false, barX0 = 0, barS0 = 0, barCell = 0, barTotal = 0;
-function layoutBar() { const n = game.cat().items.length + 1; barCell = Math.min(H * 0.16, W * 0.5 / 5); barTotal = barCell * n; barW = Math.min(barTotal, Math.floor(W * 0.55 / barCell) * barCell); barH = barCell; barL = (W - barW) / 2; barT = H - barH - H * 0.02; barScroll = Math.max(0, Math.min(barTotal - barW, barScroll)); }
+function barIdx() { const it = game.cat().items, o = []; for (let i = 0; i < it.length; i++) { const d = it[i]; if (d.fixed0 || (game.found && game.found[i]) || (game.owned && game.owned[i])) o.push(i); } return o; }   /* v134 : la barre ne montre que poing, fourchette, 9mm + armes trouvees/achetees */
+function layoutBar() { const n = barIdx().length + 1; barCell = Math.min(H * 0.16, W * 0.5 / 5); barTotal = barCell * n; barW = Math.min(barTotal, Math.floor(W * 0.55 / barCell) * barCell); barH = barCell; barL = (W - barW) / 2; barT = H - barH - H * 0.02; barScroll = Math.max(0, Math.min(barTotal - barW, barScroll)); }
 function inBar(x, y) { layoutBar(); return x >= barL - barH * .2 && x <= barL + barW + barH * .2 && y >= barT - barH * .25; }
 function barSelect(x) {
-  layoutBar(); const items = game.cat().items; const k = Math.floor((x - barL + barScroll) / barCell); if (k < 0 || k > items.length) return;
-  if (k === 0) { if (game.weapon) game.equip(null); } else { const d = items[k - 1]; if (!game.isOwned(k - 1)) { game.buy(k - 1); return; } if (game.available(k - 1) && game.weapon !== d) game.equip(d);  }
+  layoutBar(); const items = game.cat().items, BI = barIdx(); const k = Math.floor((x - barL + barScroll) / barCell); if (k < 0 || k > BI.length) return;
+  if (k === 0) { if (game.weapon) game.equip(null); } else { const ri = BI[k - 1], d = items[ri]; if (!game.isOwned(ri)) { game.buy(ri); return; } if (game.available(ri) && game.weapon !== d) game.equip(d);  }
 }
 function drawWeaponBar(c) {
-  layoutBar(); const items = game.cat().items, n = items.length + 1;
+  layoutBar(); const items = game.cat().items, BI = barIdx(), n = BI.length + 1;
   c.save(); c.beginPath(); c.rect(barL - 2, barT - 4, barW + 4, barH + 8); c.clip();
   for (let k = 0; k < n; k++) {
     const x0 = barL - barScroll + k * barCell; if (x0 + barCell < barL - 4 || x0 > barL + barW + 4) continue;
-    const cx = x0 + barCell / 2, cy = barT + barH / 2, d = k ? items[k - 1] : null, sel = game.weapon === d, locked = d && !game.isOwned(k - 1), ok = !k || game.available(k - 1);
+    const cx = x0 + barCell / 2, cy = barT + barH / 2, ri = k ? BI[k - 1] : -1, d = k ? items[ri] : null, sel = game.weapon === d, locked = d && !game.isOwned(ri), ok = !k || game.available(ri);
     c.fillStyle = locked ? 'rgba(24,24,32,.55)' : 'rgba(24,24,32,.78)'; c.beginPath(); c.roundRect(x0 + 3, barT + 2, barCell - 6, barH - 4, 6); c.fill(); c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 1.5; c.stroke();
     if (sel) { c.strokeStyle = '#FFE04A'; c.lineWidth = 3; c.beginPath(); c.roundRect(x0 + 3, barT + 2, barCell - 6, barH - 4, 6); c.stroke(); }
     if (!d) { c.fillStyle = '#F2C79B'; c.beginPath(); c.arc(cx, cy, barH * .2, 0, 7); c.fill(); }
@@ -3053,6 +3054,39 @@ mmInit(); addEventListener('load', () => { if (title) mmPlay(); });
 const MEL_CL = [0, 0, 0, 2, 4, 2, 0, 4, 2, 2, 0, 0, 0, 0, 2, 4, 2, 0, 4, 2, 2, 0, 2, 2, 2, 2, -3, -3, 2, 0, -1, -3, -5, 0, 0, 0, 2, 4, 2, 0, 4, 2, 2, 0];   // Au clair de la lune (domaine public)
 const MEL = { i: 0, chain: 0, t: 0, v: 0 };
 const MEL_FJ = [0, 2, 4, 0, 0, 2, 4, 0, 4, 5, 7, 4, 5, 7, 7, 9, 7, 5, 4, 0, 7, 9, 7, 5, 4, 0, 0, -5, 0, 0, -5, 0];
+const MEL_ALL = [
+ ['Frere Jacques', MEL_FJ], ['Au clair de la lune', MEL_CL],
+ ['Ode a la joie (Beethoven)', [4,4,5,7,7,5,4,2,0,0,2,4,4,2,2,4,4,5,7,7,5,4,2,0,0,2,4,2,0,0]],
+ ['Ah vous dirai-je maman', [0,0,7,7,9,9,7,5,5,4,4,2,2,0,7,7,5,5,4,4,2,7,7,5,5,4,4,2,0,0,7,7,9,9,7,5,5,4,4,2,2,0]],
+ ['Mary had a little lamb', [4,2,0,2,4,4,4,2,2,2,4,7,7,4,2,0,2,4,4,4,4,2,2,4,2,0]],
+ ['Jingle Bells', [4,4,4,4,4,4,4,7,0,2,4,5,5,5,5,5,4,4,4,4,2,2,4,2,7]],
+ ['Greensleeves', [-3,0,2,4,5,4,2,-1,-5,-3,-1,0,-3,-3,-4,-3,-1,-4,-8]],
+ ['Fur Elise (Beethoven)', [4,3,4,3,4,-1,2,0,-3,-3,0,4,-3,-1,-1,4,8,-1,0]],
+ ['5e symphonie (Beethoven)', [7,7,7,3,2,2,2,-2]],
+ ['Petite musique de nuit (Mozart)', [7,0,7,0,7,0,4,7,5,2,5,2,5,2,-1,2]],
+ ['Canon (Pachelbel)', [14,9,11,6,7,2,7,9]],
+ ['Sur le pont d Avignon', [7,7,7,7,9,7,5,4,4,4,4,5,4,2,0]],
+ ['Yankee Doodle', [0,0,2,4,0,4,2,-5,0,0,2,4,0,-1,0,0,2,4,5,4,2,0,-1,-5,-3,-1,0,0]],
+ ['When the Saints', [0,4,5,7,0,4,5,7,0,4,5,7,4,0,4,2,4,4,2,2,0]],
+ ['Oh Susanna', [0,2,4,7,7,9,7,4,0,2,4,4,2,0,2,0,2,4,7,7,9,7,4,0,2,4,4,2,2,0]],
+ ['Amazing Grace', [7,12,16,12,16,14,12,9,7,7,12,16,12,16,14,19]],
+ ['London Bridge', [7,9,7,5,4,5,7,2,4,5,4,5,7,7,9,7,5,4,5,7,2,7,4,0]],
+ ['Row row row your boat', [0,0,0,2,4,4,2,4,5,7,12,12,12,7,7,7,4,4,4,0,0,0,7,5,4,2,0]],
+ ['Dans l antre du roi (Grieg)', [-1,0,2,4,6,2,6,5,0,5,4,-1,4,3,-1]],
+ ['Marche turque (Mozart)', [11,9,8,9,12,14,12,11,12,16,17,16,15,16]],
+ ['Berceuse (Brahms)', [4,4,7,4,4,7,4,7,12,11,9,9,7,2,4,5,2,2,4,5,2,5,11,9,7]],
+ ['Joy to the World', [12,11,9,7,5,4,2,0,7,9,9,11,11,12]],
+ ['Auld Lang Syne', [7,12,12,12,16,14,12,14,16,12,12,16,19,21,21,19,16,16,12,14,12,14,16,12,9,9,7,7,12]],
+ ['Menuet en sol (Petzold)', [14,7,9,11,12,14,7,7]]];   // v135 : 24 airs du domaine public codes en notes, un nouveau au hasard a chaque remise a zero (jamais le meme deux fois de suite)
+function melPick() { let k, n = 0; do { k = Math.floor(Math.random() * MEL_ALL.length); } while (k === MEL.k && ++n < 20); MEL.k = k; MEL.name = MEL_ALL[k][0]; return MEL_ALL[k][1]; }
+function melVel() {   // velocite : arme, serie, kill recent, petite variation aleatoire controlee
+  let w = 1, g = (typeof game !== 'undefined') ? game : null;
+  try { const n = g && g.weapon && g.weapon.name || ''; if (!n) w = 0.85; else if (/M16|KALACH|MITRAIL/i.test(n)) w = 0.8; else if (/PISTOLET/i.test(n)) w = 1.0; else w = 1.1;
+    const kk = g ? (g.kills | 0) : 0; if (kk > (MEL.lk || 0)) w *= 1.2; MEL.lk = kk;
+    w *= 1 + Math.min(0.2, ((g && g.streak) || 0) * 0.02); } catch (e) { }
+  const prev = MEL.vr || 1, r = 0.8 + Math.random() * 0.4; MEL.vr = prev * 0.4 + r * 0.6;   // lissage : pas de saut brutal
+  return Math.max(0.55, Math.min(1.35, w * MEL.vr));
+}
 let MREV = null;
 function melRev(c, k) {
   if (!MREV || MREV.c !== c) { const n = Math.floor(c.sampleRate * 1.4), b = c.createBuffer(2, n, c.sampleRate); for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.6); }
@@ -3063,12 +3097,12 @@ function melodyNote() {
   try {
     const nn = performance.now(); if (nn - (MEL.last || 0) < 35) return; MEL.last = nn;   // v127 : un impact = une seule note (pas de doublon dans la meme image)
     if (!Snd.ready || !Snd.ctx) return; const c = Snd.ctx, now = performance.now(), gap = MEL.t ? (now - MEL.t) / 1000 : 9; MEL.t = now;
-    if (gap > 2.5) { MEL.i = 0; MEL.chain = 0; MEL.seq = Math.random() < 0.5 ? MEL_FJ : MEL_CL; }
+    if (gap > 2.5) { MEL.i = 0; MEL.chain = 0; MEL.seq = melPick(); }
     else if (gap > 0.6) MEL.chain = Math.max(0, MEL.chain - (gap - 0.6) * 8);
     MEL.chain = Math.min(30, MEL.chain + 1);
     if ((MEL.act || 0) >= 6) { MEL.i = (MEL.i + 1) % (MEL.seq || MEL_FJ).length; return; }
     const semi = (MEL.seq || MEL_FJ)[MEL.i], f = 261.63 * Math.pow(2, semi / 12) * 2; MEL.i = (MEL.i + 1) % (MEL.seq || MEL_FJ).length;
-    const k = MEL.chain / 30, vol = (0.27 + 0.17 * Math.pow(k, 0.8)) * (Snd.sfxVol || 0.35) / 0.35, dur = Math.max(0.25, Math.min(0.5, gap * 1.2)), t = c.currentTime;   // v125 : cloche claire, bien plus forte qu'avant
+    const k = MEL.chain / 30, vol = Math.min(0.55, (0.27 + 0.17 * Math.pow(k, 0.8)) * melVel()) * (Snd.sfxVol || 0.35) / 0.35, dur = Math.max(0.25, Math.min(0.5, gap * 1.2)), t = c.currentTime;   // v125 : cloche claire, bien plus forte qu'avant
     const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); g.connect(Snd.master); const rg = melRev(c, 0.6 + 0.4 * k); g.connect(rg);
     // timbre cloche/vibraphone : fondamentale + partiels inharmoniques qui s'eteignent plus vite
     const parts = [[1, 1, 1], [2.76, 0.32, 0.45], [5.4, 0.12, 0.22]], oscs = [];
@@ -3361,7 +3395,7 @@ function m16Play() {
 { const g1 = window.gunSnd; window.gunSnd = function (w) { if (w && w.m16r) { m16Play(); return; } return g1 ? g1.apply(this, arguments) : undefined; }; }
 (function () {
   const base = ARSENAL.items.find(d => d.gun && !d.pist && !d.m16r); if (!base) return;
-  const d = { name: 'M16 REEL', pierce: 1, type: 'fusil', shape: base.shape, dmg: 1, reach: 1, dura: 99999, unlock: 0, colA: 0xFF3A3A40, colB: 0xFF2A2A2A, fixed0: true, gun: true, m16r: true, rate: 11, spread: 0.5, speed: 1000, recoil: 22 };
+  const d = { name: 'M16 REEL', pierce: 1, type: 'fusil', shape: base.shape, dmg: 1, reach: 1, dura: 99999, unlock: 0, colA: 0xFF3A3A40, colB: 0xFF2A2A2A, gun: true, m16r: true, rate: 11, spread: 0.5, speed: 1000, recoil: 22 };
   ARSENAL.items.splice(2, 0, d); retier();   // fourchette, pistolet, M16 reel
   try { const im = new Image(); im.onload = () => { d.img = im; }; im.src = 'data:image/png;base64,' + SFXPACK.m16png; } catch (e) { }
   addEventListener('pointerdown', () => { try { setTimeout(m16Load, 80); } catch (e) { } }, { capture: true, passive: true });
@@ -3398,6 +3432,124 @@ const AUDIOSTAT = { alive: new Set(), created: 0, ended: 0, forced: 0, resumes: 
   document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
   addEventListener('focus', wake); addEventListener('pageshow', wake);
   setInterval(() => { try { wake(); const c = Snd.ctx; if (c && !c.__sw) { c.__sw = 1; c.onstatechange = wake; } } catch (e) { } }, 1500);
+})();
+
+// v134 : coffres au hasard, butin (armes / vie / tokens), aura sur les armes au sol, ramassage avec flash, rechargement simple (chargeur + temps de recharge, sans usure ni casse).
+// Plafonds : 2 coffres et 4 objets au sol en meme temps. Hors ligne seulement (pas de coffres en ligne : pas de desynchronisation).
+const CH = { MAXC: 2, MAXL: 4 };
+const MAGS = { 'M16 REEL': [30, 1.3], 'M16': [30, 1.4], 'KALACHNIKOV': [30, 1.7] };
+function magOf(w) { if (!w || !w.gun || w.pist) return null; return MAGS[w.name] || [20, 1.2]; }
+function chOn() { return !(typeof NET !== 'undefined' && NET.on); }
+(function () {
+  // --- armes a coffre uniquement
+  const items = ARSENAL.items; for (const d of items) if (d.m16r || d.name === 'M16') d.chestOnly = true;
+  const io0 = Game.prototype.isOwned; Game.prototype.isOwned = function (i) { const d = this.cat().items[i]; if (d && d.chestOnly) return !!(this.found && this.found[i]); return io0.call(this, i); };
+  const by0 = Game.prototype.buy; Game.prototype.buy = function (i) { const d = this.cat().items[i]; if (d && d.chestOnly && !(this.found && this.found[i])) { toast(d.name + ' : a trouver dans un coffre'); return false; } return by0.apply(this, arguments); };
+  // --- remise a zero
+  const rs0 = Game.prototype.reset; Game.prototype.reset = function () { const r = rs0.apply(this, arguments); this.chests = []; this.loot = []; this.found = {}; this.chestT = 8; this.reloadT = 0; this.magN = {}; this.pickFlash = 0; this.pickCol = '#fff'; return r; };
+  // --- rechargement
+  const fi0 = Game.prototype.fire; Game.prototype.fire = function () {
+    const w = this.weapon, m = this.unlimited ? null : magOf(w);
+    if (m) { this.magN = this.magN || {}; if (this.magN[w.name] == null) this.magN[w.name] = m[0]; if (this.reloadT > 0) { this.shotT = 0.08; return; } }
+    const r = fi0.apply(this, arguments);
+    if (m) { if (--this.magN[w.name] <= 0) { this.reloadT = m[1]; this.reloadMax = m[1]; this.reloadW = w; } }
+    return r;
+  };
+  // --- mise a jour : recharge, apparition, coups de poing/fourchette sur coffres, ramassage
+  const up0 = Game.prototype.update; Game.prototype.update = function (dt) {
+    if (!this.chests) { this.chests = []; this.loot = []; this.found = {}; this.chestT = 8; this.reloadT = 0; this.magN = {}; this.pickFlash = 0; this.pickCol = '#fff'; }
+    const p = this.player, prevDone = p.attackHitDone, wasT = p.attackTimer;
+    const r = up0.apply(this, arguments);
+    try {
+      if (this.reloadT > 0) { this.reloadT -= dt; if (this.reloadT <= 0) { const w = this.reloadW; if (w) { this.magN[w.name] = (magOf(w) || [20])[0]; } try { pistLoad(); pistPlay('impacts', 0.2, 1.6, 0.1, 0); } catch (e) { } } }
+      if (this.pickFlash > 0) this.pickFlash -= dt;
+      if (!this.chests) return r;
+      for (const c of this.chests) { if (c.shk > 0) c.shk -= dt; if (c.open) c.ot += dt; }
+      this.chests = this.chests.filter(c => !(c.open && c.ot > 0.6) && (c.age = (c.age || 0) + dt) < 150);
+      for (const l of this.loot) l.age = (l.age || 0) + dt; this.loot = this.loot.filter(l => l.age < 90);
+      if (chOn() && !this.player.dead()) {
+        this.chestT -= dt;
+        if (this.chestT <= 0) { this.chestT = 20 + Math.random() * 20; if (this.chests.filter(c => !c.open).length < CH.MAXC) { const side = Math.random() < 0.5 ? -1 : 1, hp = 6 + Math.floor(Math.random() * 19); this.chests.push({ x: Math.max(70, Math.min(WORLD_W - 70, p.x + side * (220 + Math.random() * 200))), y: GROUND_TOP + 15 + Math.random() * (GROUND_BOTTOM - GROUND_TOP - 40), hp, max: hp, shk: 0, open: false, ot: 0, age: 0 }); } }
+        // coup au corps a corps (arme non a feu) : au moment ou le coup touche
+        if (!prevDone && p.attackHitDone && p.attackTimer > 0 && !(this.weapon && this.weapon.gun)) { const reach = C.ATTACK_REACH * (this.weapon ? this.weapon.reach : 1) * 1.1, dmg = this.weapon ? this.weapon.dmg : C.ATTACK_DAMAGE; for (const c of this.chests) { if (c.open) continue; const rel = (c.x - p.x) * p.facing; if (rel > -14 && rel < reach + 16 && Math.abs(c.y - p.y) < 28) chestHit(this, c, dmg); } }
+        // ramassage
+        for (let i = this.loot.length - 1; i >= 0; i--) { const l = this.loot[i]; if (Math.abs(l.x - p.x) < 30 && Math.abs(l.y - p.y) < 24) { lootTake(this, l); this.loot.splice(i, 1); } }
+      }
+    } catch (e) { }
+    return r;
+  };
+  // --- balles sur coffres
+  const ub0 = Game.prototype.updateBullets; Game.prototype.updateBullets = function (dt) {
+    try { if (this.chests && this.chests.length) for (let i = this.bullets.length - 1; i >= 0; i--) { const b = this.bullets[i]; for (const c of this.chests) { if (c.open) continue; if (Math.abs(b.x - c.x) < 28 + Math.abs(b.vx) * dt * 0.5 && Math.abs(b.y - c.y) < 22 && b.z < 50) { chestHit(this, c, b.pist ? 2 : Math.max(1, b.dmg)); this.bullets.splice(i, 1); break; } } } } catch (e) { }
+    return ub0.apply(this, arguments);
+  };
+})();
+function chestHit(g, c, dmg) {
+  c.hp -= dmg; c.shk = 0.18; try { pistLoad(); pistPlay('impacts', 0.3, 0.8 + Math.random() * 0.3, 0.15, 0); } catch (e) { }
+  if (c.hp <= 0 && !c.open) { c.open = true; c.ot = 0; try { SFX.weaponBreak(); } catch (e) { } chestLoot(g, c); }
+}
+function chestLoot(g, c) {
+  const items = ARSENAL.items, r = Math.random(); let l = null;
+  if (r < 0.5) {
+    const pool = []; items.forEach((d, i) => { if (d.fixed0 || d.placeholder) return; pool.push(i); });
+    const m16 = items.findIndex(d => d.m16r), i = (m16 >= 0 && Math.random() < 0.35) ? m16 : pool[Math.floor(Math.random() * pool.length)];
+    if (i != null && i >= 0) l = { kind: 'w', i, x: c.x, y: c.y, col: '#FFD24A' };
+  }
+  if (!l) l = r < 0.8 ? { kind: 'h', x: c.x, y: c.y, col: '#E53935' } : { kind: 't', x: c.x, y: c.y, col: '#4FC3F7' };
+  l.age = 0; g.loot.push(l); if (g.loot.length > CH.MAXL) g.loot.shift();
+}
+function lootTake(g, l) {
+  const p = g.player; g.pickFlash = 0.22; g.pickCol = l.col || '#fff';
+  if (l.kind === 'w') { const d = ARSENAL.items[l.i]; g.found[l.i] = true; g.equip(d); const m = magOf(d); if (m) { g.magN = g.magN || {}; g.magN[d.name] = m[0]; g.reloadT = 0; } g.notice = 'ARME TROUVEE : ' + d.name + (m ? '  (chargeur ' + m[0] + ')' : ''); g.noticeT = 3; }
+  else if (l.kind === 'h') { p.hp = Math.min(C.PLAYER_HP, p.hp + 2); g.notice = '+2 VIE'; g.noticeT = 2; }
+  else { g.tokens = (g.tokens || 0) + 5; g.notice = '+5 TOKENS'; g.noticeT = 2; }
+  try { SFX.streak(1); } catch (e) { }
+}
+function drawChests(c, g, camX, viewW) {
+  if (!g.chests) return; const t = g.time || 0;
+  for (const k of g.chests) {
+    if (k.x < camX - 60 || k.x > camX + viewW + 60) continue; const sh = k.shk > 0 ? Math.sin(k.shk * 70) * 3 : 0, x = k.x + sh, y = k.y, w = 44, h = 30;
+    c.save(); c.globalAlpha = k.open ? Math.max(0, 1 - k.ot / 0.6) : 1; c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.ellipse(x, y + 1, 26, 6, 0, 0, 7); c.fill();
+    c.fillStyle = '#000'; c.fillRect(x - w / 2 - 2, y - h - 2, w + 4, h + 3); c.fillStyle = '#8B5A2B'; c.fillRect(x - w / 2, y - h, w, h); c.fillStyle = '#A8733A'; c.fillRect(x - w / 2, y - h, w, 11);
+    c.fillStyle = '#4A4A52'; c.fillRect(x - w / 2, y - 14, w, 4); c.fillRect(x - w / 2 + 6, y - h, 4, h); c.fillRect(x + w / 2 - 10, y - h, 4, h);
+    c.fillStyle = '#FFD24A'; c.fillRect(x - 4, y - 18, 8, 9); c.fillStyle = '#000'; c.fillRect(x - 1, y - 14, 2, 4);
+    if (k.open) { c.fillStyle = '#FFF2A0'; c.fillRect(x - w / 2, y - h - 8 - k.ot * 30, w, 6); }
+    const fr0 = Math.max(0, k.hp / k.max); if (!k.open) { c.fillStyle = '#000'; c.fillRect(x - 17, y - h - 12, 34, 5); c.fillStyle = '#E53935'; c.fillRect(x - 16, y - h - 11, 32 * fr0, 3); if (fr0 < 0.66) { c.strokeStyle = '#000'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x - 12, y - h + 2); c.lineTo(x - 6, y - h + 12); c.lineTo(x - 12, y - 6); c.stroke(); } if (fr0 < 0.33) { c.beginPath(); c.moveTo(x + 10, y - h + 4); c.lineTo(x + 4, y - 16); c.lineTo(x + 12, y - 6); c.stroke(); } }
+    c.restore();
+  }
+  for (const l of g.loot) {
+    if (l.x < camX - 60 || l.x > camX + viewW + 60) continue; const bob = Math.sin(t * 5 + l.x) * 3, x = l.x, y = l.y - 14 - bob, pu = 0.5 + 0.5 * Math.sin(t * 6);
+    c.save(); c.globalAlpha = 0.25 + 0.2 * pu; c.fillStyle = l.col; c.beginPath(); c.arc(x, y, 30 + 6 * pu, 0, 7); c.fill(); c.globalAlpha = 0.9; c.strokeStyle = l.col; c.lineWidth = 2.5; c.beginPath(); c.arc(x, y, 24 + 4 * pu, 0, 7); c.stroke();
+    for (let q = 0; q < 4; q++) { const a = t * 2 + q * 1.57; c.fillStyle = '#fff'; c.fillRect(x + Math.cos(a) * 27 - 1.5, y + Math.sin(a) * 27 - 1.5, 3, 3); }
+    c.globalAlpha = 1;
+    if (l.kind === 'w') { const d = ARSENAL.items[l.i]; if (d.img && d.img.naturalWidth) { const hh = d.m16r ? 22 : 26, ww = hh * d.img.naturalWidth / d.img.naturalHeight; c.save(); c.translate(x, y); if (d.pist) c.scale(-1, 1); c.drawImage(d.img, -ww / 2, -hh / 2, ww, hh); c.restore(); } else { c.fillStyle = '#222'; c.fillRect(x - 16, y - 4, 32, 8); c.fillStyle = l.col; c.fillRect(x - 16, y - 4, 10, 8); } }
+    else if (l.kind === 'h') { c.fillStyle = '#fff'; c.fillRect(x - 3, y - 10, 6, 20); c.fillRect(x - 10, y - 3, 20, 6); c.fillStyle = '#E53935'; c.fillRect(x - 2, y - 9, 4, 18); c.fillRect(x - 9, y - 2, 18, 4); }
+    else { c.fillStyle = '#000'; c.beginPath(); c.arc(x, y, 11, 0, 7); c.fill(); c.fillStyle = '#FFC107'; c.beginPath(); c.arc(x, y, 9, 0, 7); c.fill(); c.fillStyle = '#B8860B'; c.fillRect(x - 1.5, y - 5, 3, 10); }
+    c.restore();
+  }
+}
+{ const dw0 = drawWorld; drawWorld = function (c, g, camX, viewW) { const r = dw0.apply(this, arguments); try { drawChests(c, g, camX, viewW); } catch (e) { } return r; }; }
+{ const dh0 = drawHud; drawHud = function (c, g, w, h, s) {
+  const r = dh0.apply(this, arguments);
+  try {
+    const m = !g.unlimited && magOf(g.weapon);
+    if (m) { const n = g.magN && g.magN[g.weapon.name] != null ? g.magN[g.weapon.name] : m[0]; pixText(c, g.reloadT > 0 ? 'RECHARGE...' : 'CHARGEUR ' + n + '/' + m[0], 20 * s, 84 * s, 10 * s, g.reloadT > 0 ? '#FFC107' : '#fff'); }
+    if (g.pickFlash > 0) { c.save(); c.globalAlpha = Math.min(0.45, g.pickFlash * 2.2); c.fillStyle = g.pickCol || '#fff'; c.fillRect(0, 0, w, h); c.restore(); }
+  } catch (e) { }
+  return r;
+}; }
+
+// v135 : tir immediat a chaque appui, cadence = vitesse des appuis (plus de delai minimum entre deux appuis). Maintenu : cadence de l'arme (M16 rafale rapide). Un appui = un tir (shotT remis a 1/rate par fire(), donc pas de double tir dans la meme image).
+(function () {
+  const u = Game.prototype.update; let was = false;
+  Game.prototype.update = function (dt) {
+    try {
+      const w = this.weapon, p = this.player, on = !!this.attack;
+      if (on && !was && w && w.gun && this.dura > 0 && p && !p.dead() && !this.gameOver && !(NET.on && NET.role === 'guest') && !(this.reloadT > 0) && !(typeof title !== 'undefined' && title)) this.fire();
+      was = on;
+    } catch (e) { }
+    return u.apply(this, arguments);
+  };
 })();
 
 
