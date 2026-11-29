@@ -1318,7 +1318,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v146b';
+const VERSION = 'v147';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -4085,6 +4085,101 @@ function andyCritStep(a, i, A, g, dt) {
     } catch (e) { }
     return r;
   };
+})();
+
+/* v147 : meilleur score mondial (affiche en haut) + mur de messages. Base gratuite Firebase Realtime Database (REST). Si le reseau echoue : tout se cache, le jeu n'est pas touche. */
+const GLB = { url: 'https://catharsis-jeu-default-rtdb.firebaseio.com', best: null, was: false, wallOpen: false };
+(function () {
+  const BAD = ['pute', 'salope', 'connard', 'connasse', 'encule', 'nique', 'niquer', 'batard', 'negro', 'nigger', 'nigga', 'bougnoule', 'pede', 'tapette', 'nazi', 'hitler', 'viol', 'violer', 'suicide', 'fuck', 'shit', 'bitch', 'faggot', 'cunt', 'whore', 'retard', 'merde', 'chiasse', 'bite', 'couille', 'pornhub', 'sexe', 'telegram', 'whatsapp', 'snap', 'insta'], BADW = ['pd', 'fdp', 'ntm', 'kys', 'tg', 'ta mere', 'tamere', 'cul', 'cum'];
+  function norm(t) { return String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/0/g, 'o').replace(/1/g, 'i').replace(/3/g, 'e').replace(/4/g, 'a').replace(/5/g, 's').replace(/@/g, 'a').replace(/\$/g, 's'); }
+  function bad(t) {
+    const n = norm(t), c = n.replace(/[^a-z]/g, ''), w = ' ' + n.replace(/[^a-z ]/g, ' ').replace(/ +/g, ' ') + ' ';
+    if (/https?:|www\.|\.(com|fr|net|org|io|ru|xyz)\b|@[a-z]/i.test(t)) return 'liens ou adresses interdits';
+    if (/\d[\d \.\-]{7,}\d/.test(t)) return 'pas de numeros (donnees personnelles)';
+    for (const b of BAD) if (c.includes(b)) return 'mot interdit';
+    for (const b of BADW) if (w.includes(' ' + b + ' ')) return 'mot interdit';
+    return '';
+  }
+  const esc = s => String(s == null ? '' : s);
+  const st = document.createElement('style');
+  st.textContent = '#gbest{position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:3;font:11px sans-serif;color:rgba(255,230,120,.9);text-shadow:0 0 3px #000,0 0 3px #000;pointer-events:none;display:none;white-space:nowrap;max-width:46vw;overflow:hidden;text-overflow:ellipsis}' +
+    '#wallbtn{position:fixed;top:6px;left:246px;z-index:4;background:#000;color:#fff;border:2px solid #fff;border-radius:3px;font:bold 9px/1.1 sans-serif;width:44px;height:30px;padding:0}' +
+    '#wallov{position:fixed;inset:0;z-index:12;background:rgba(0,0,0,.82);display:none;align-items:center;justify-content:center}' +
+    '#wallbox{background:#111;border:2px solid #fff;border-radius:6px;color:#fff;font:13px sans-serif;width:min(560px,92vw);max-height:92vh;display:flex;flex-direction:column;padding:10px;gap:6px}' +
+    '#walllist{overflow:auto;flex:1;min-height:60px;max-height:42vh;border:1px solid #555;padding:4px}' +
+    '#walllist div{padding:3px 0;border-bottom:1px solid #333;word-break:break-word}#walllist b{color:#ffd54a}' +
+    '#wallbox input{background:#000;color:#fff;border:1px solid #888;border-radius:4px;padding:6px;font:14px sans-serif;width:100%;box-sizing:border-box}' +
+    '#wallbox button{padding:8px 14px;border-radius:5px;border:1px solid #888;background:#2b2b36;color:#fff;font:14px sans-serif}';
+  document.head.appendChild(st);
+  const gb = document.createElement('div'); gb.id = 'gbest'; document.body.appendChild(gb);
+  function showBest() { if (GLB.best && GLB.best.s > 0) { gb.textContent = 'Record mondial : ' + esc(GLB.best.n) + ' ' + GLB.best.s; gb.style.display = 'block'; } else gb.style.display = 'none'; }
+  async function loadBest() { try { const r = await fetch(GLB.url + '/best.json', { cache: 'no-store' }); if (!r.ok) return; GLB.best = await r.json(); showBest(); } catch (e) { } }
+  loadBest();
+  function pseudo() { try { return localStorage.getItem('cath_pseudo') || ''; } catch (e) { return ''; } }
+  function setPseudo(v) { try { localStorage.setItem('cath_pseudo', v); } catch (e) { } }
+  function pause(on) { try { if (on) { paused = true; keys = {}; pointers.clear(); recomputePressed(); } else { paused = false; last = 0; } } catch (e) { } }
+  const ov = document.createElement('div'); ov.id = 'wallov'; document.body.appendChild(ov);
+  ['pointerdown', 'pointerup', 'touchstart', 'click'].forEach(ev => ov.addEventListener(ev, e => e.stopPropagation()));
+  ov.addEventListener('keydown', e => e.stopPropagation());
+  function closeOv() { ov.style.display = 'none'; ov.innerHTML = ''; if (GLB.wallOpen) { GLB.wallOpen = false; pause(false); } }
+  function box(inner) { ov.innerHTML = ''; const b = document.createElement('div'); b.id = 'wallbox'; ov.appendChild(b); ov.style.display = 'flex'; return b; }
+  async function submitBest(s, n) {
+    try { const r = await fetch(GLB.url + '/best.json', { method: 'PUT', body: JSON.stringify({ s: s, n: n, t: { '.sv': 'timestamp' } }) }); if (r.ok) { GLB.best = { s, n }; showBest(); } else loadBest(); } catch (e) { }
+  }
+  function askName(score) {
+    const wasPaused = typeof paused !== 'undefined' && paused; if (!wasPaused) pause(true); GLB.wallOpen = !wasPaused;
+    const b = box(); b.innerHTML = '<div style="font-size:15px">Nouveau record mondial : <b>' + score + '</b> !</div><div>Ton pseudo (16 lettres max, pas de lien ni de numero) :</div>';
+    const i = document.createElement('input'); i.maxLength = 16; i.value = pseudo(); const msg = document.createElement('div'); msg.style.color = '#ff8a80';
+    const ok = document.createElement('button'), no = document.createElement('button'); ok.textContent = 'Enregistrer'; no.textContent = 'Non merci';
+    ok.onclick = () => { const v = i.value.trim(); if (!v) { msg.textContent = 'Entre un pseudo'; return; } const e = bad(v); if (e) { msg.textContent = 'Pseudo refuse : ' + e; return; } setPseudo(v); closeOv(); submitBest(score, v); };
+    no.onclick = () => closeOv();
+    const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:8px;justify-content:flex-end'; row.append(no, ok); b.append(i, msg, row);
+  }
+  setInterval(() => {
+    try {
+      const over = !!game.gameOver;
+      if (over && !GLB.was) {
+        GLB.was = true; const s = Math.floor(game.score || 0);
+        if (s > 0 && s <= 500000 && !game.unlimited && !(typeof NET !== 'undefined' && NET.on) && (!GLB.best || s > GLB.best.s)) { if (pseudo() && !bad(pseudo())) { const n = pseudo(); submitBest(s, n); } else askName(s); }
+      } else if (!over) GLB.was = false;
+    } catch (e) { }
+  }, 700);
+  // mur
+  let lastSend = 0;
+  async function loadWall(list) {
+    list.textContent = 'Chargement...';
+    try {
+      const r = await fetch(GLB.url + '/wall.json?orderBy=%22t%22&limitToLast=40', { cache: 'no-store' }); if (!r.ok) throw 0; const o = await r.json() || {};
+      const a = Object.values(o).filter(x => x && typeof x.m === 'string').sort((p, q) => q.t - p.t); list.textContent = '';
+      if (!a.length) { list.textContent = 'Aucun message pour le moment. Sois le premier !'; return; }
+      for (const m of a) { const d = document.createElement('div'), nm = document.createElement('b'); nm.textContent = esc(m.n).slice(0, 16); d.append(nm, document.createTextNode(' : ' + esc(m.m).slice(0, 140))); list.appendChild(d); }
+    } catch (e) { list.textContent = 'Mur indisponible (pas de connexion).'; }
+  }
+  function openWall() {
+    if (GLB.wallOpen) return; GLB.wallOpen = true; pause(true);
+    const b = box(); const h = document.createElement('div'); h.innerHTML = '<b style="font-size:16px">Mur</b> <span style="color:#aaa">(modere : pas de lien, pas de numero, pas d\'insulte)</span>';
+    const list = document.createElement('div'); list.id = 'walllist';
+    const n = document.createElement('input'); n.maxLength = 16; n.placeholder = 'Pseudo (16 max)'; n.value = pseudo();
+    const m = document.createElement('input'); m.maxLength = 140; m.placeholder = 'Ton message (140 max)';
+    const msg = document.createElement('div'); msg.style.cssText = 'color:#ff8a80;min-height:16px';
+    const send = document.createElement('button'), cl = document.createElement('button'); send.textContent = 'Envoyer'; cl.textContent = 'Fermer';
+    const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:8px;justify-content:flex-end'; row.append(cl, send);
+    b.append(h, list, n, m, msg, row); loadWall(list);
+    cl.onclick = closeOv;
+    send.onclick = async () => {
+      const nm = n.value.trim(), tx = m.value.trim(); if (!nm || !tx) { msg.textContent = 'Pseudo et message requis'; return; }
+      const e = bad(nm) || bad(tx); if (e) { msg.textContent = 'Refuse : ' + e; return; }
+      if (Date.now() - lastSend < 30000) { msg.textContent = 'Attends un peu avant de renvoyer un message'; return; }
+      send.disabled = true; setPseudo(nm);
+      try {
+        const id = 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), body = { lw: { '.sv': 'timestamp' } }; body['wall/' + id] = { n: nm, m: tx, t: { '.sv': 'timestamp' } };
+        const r = await fetch(GLB.url + '/.json', { method: 'PATCH', body: JSON.stringify(body) });
+        if (r.ok) { lastSend = Date.now(); m.value = ''; msg.style.color = '#8aff8a'; msg.textContent = 'Envoye !'; loadWall(list); } else { msg.style.color = '#ff8a80'; msg.textContent = 'Trop rapide ou refuse. Reessaie dans quelques secondes.'; }
+      } catch (er) { msg.textContent = 'Pas de connexion.'; }
+      send.disabled = false;
+    };
+  }
+  const wb = document.createElement('button'); wb.id = 'wallbtn'; wb.textContent = 'MUR'; wb.onclick = e => { e.stopPropagation(); openWall(); }; wb.addEventListener('pointerdown', e => e.stopPropagation()); document.body.appendChild(wb);
 })();
 
 
