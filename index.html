@@ -1295,7 +1295,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v140';
+const VERSION = 'v141';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -3898,6 +3898,59 @@ function thPlay(g, key, speakers, cat) {
   } catch (e) { return 0; }
 }
 (function () { const sy = Game.prototype.say; Game.prototype.say = function (e, cat) { try { if (e && e.thLock && e.thLock > performance.now()) return; } catch (x) { } return sy.apply(this, arguments); }; })();   // pas d'interjection au milieu d'un fil
+
+// v140 : VIE des PNJ au repos (machine a etats locale, sans IA en ligne, sans reseau). Comportements : jeu du chat (poursuite + "touche"), danse solo, danse a deux, salutation (on se rapproche, on se dit bonjour),
+// evitement (on s'ecarte d'un voisin trop proche), curiosite (on va voir le joueur de loin puis on s'arrete), promenade avec but. Tout s'arrete des que la violence commence. Plafond : 6 PNJ animes a la fois, rayon 700 px.
+const LIFE = { t: 0, max: 6 };
+function lfOk(g, e) { return e && !e.dead() && e.mood === 'wander' && !e.dance && !e.ej && !(g.violenceT > 0) && !(e.stagT > 0); }
+function lfSay(e, tx) { try { if (e && !e.dead() && !(e.say && e.say.t > 0) && !(e.thLock && e.thLock > performance.now())) e.say = { txt: tx, t: sayDur(tx), cat: 'calm' }; } catch (x) { } }
+function lfStop(e) { if (!e) return; e.life = null; }
+function lfStep(g, e, tx, ty, spd, dt) {
+  const dx = tx - e.x, dy = ty - e.y, d = Math.hypot(dx, dy); if (d > 3) { const s = Math.min(d / dt, spd); e.x += dx / d * s * dt; e.y = Math.max(GROUND_TOP, Math.min(GROUND_BOTTOM, e.y + dy / d * s * dt)); e.facing = dx >= 0 ? 1 : -1; e.moving = true; e.anim += dt * (spd > C.ENEMY_SPEED * 0.8 ? 11 : 6); } else e.moving = false; return d;
+}
+(function () {
+  const ue = Game.prototype.updateEnemy, up = Game.prototype.update;
+  Game.prototype.updateEnemy = function (e, dt) {
+    const L = e.life;
+    if (L && !e.dead()) {
+      if (!lfOk(this, e) || e.talk) { if (L.partner) lfStop(L.partner); lfStop(e); return ue.call(this, e, dt); }
+      L.t -= dt; e.stagT = 0; const p = L.partner;
+      if (L.k !== 'dance' && L.k !== 'stroll' && L.k !== 'look' && (!p || p.dead() || !lfOk(this, p) || p.life !== L.mate)) { lfStop(e); return ue.call(this, e, dt); }
+      if (L.k === 'chase') {   // le chasseur court apres l'autre, au contact on echange les roles ("touche !")
+        if (L.hunter) { const d = lfStep(this, e, p.x, p.y, C.ENEMY_SPEED * 0.95, dt); if (d < 26) { L.hunter = false; p.life.hunter = true; L.cool = 1.2; p.life.cool = 1.2; lfSay(e, 'Touché !'); lfSay(p, 'Oh, zut !'); } }
+        else { const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy) || 1; if (L.cool > 0) { L.cool -= dt; e.moving = false; } else lfStep(this, e, e.x + dx / d * 120 + (Math.random() - 0.5) * 30, e.y + dy / d * 40, C.ENEMY_SPEED * 0.85, dt); }
+      } else if (L.k === 'dance') { e.moving = true; e.anim += dt * 12; e.facing = (Math.floor(L.t * 2.5 + (e.id || 0)) % 2) ? 1 : -1; }
+      else if (L.k === 'dance2') { const a = L.ang += dt * 1.6, cx = (e.x + p.x) / 2, cy = (e.y + p.y) / 2, s = L.hunter ? 1 : -1; lfStep(this, e, cx + Math.cos(a) * 22 * s, cy + Math.sin(a) * 6 * s, C.ENEMY_SPEED * 0.5, dt); e.moving = true; e.anim += dt * 9; }
+      else if (L.k === 'greet') { const d = lfStep(this, e, p.x + (e.x < p.x ? -34 : 34), p.y, C.ENEMY_SPEED * 0.45, dt); if (d < 8 && !L.said) { L.said = 1; e.facing = p.x > e.x ? 1 : -1; lfSay(e, L.hunter ? 'Salut, ça va ?' : 'Tiens, bonjour !'); L.t = Math.min(L.t, 3.5); } }
+      else if (L.k === 'avoid') { const dx = e.x - p.x; lfStep(this, e, e.x + (dx >= 0 ? 90 : -90), e.y + (Math.random() - 0.5) * 6, C.ENEMY_SPEED * 0.4, dt); }
+      else if (L.k === 'look') { const pl = this.player, d = lfStep(this, e, pl.x + (e.x < pl.x ? -120 : 120), pl.y + L.oy, C.ENEMY_SPEED * 0.4, dt); if (d < 10) { e.facing = pl.x > e.x ? 1 : -1; e.moving = false; if (!L.said) { L.said = 1; lfSay(e, ['Qu\'est-ce qu\'il fait ?', 'Il a l\'air occupé, lui.', 'Intéressant...'][Math.floor(Math.random() * 3)]); } } }
+      else if (L.k === 'stroll') { const d = lfStep(this, e, L.gx, L.gy, C.ENEMY_SPEED * 0.4, dt); if (d < 6) L.t = Math.min(L.t, 0.2); }
+      if (L.t <= 0) { if (p && p.life && p.life.partner === e) lfStop(p); lfStop(e); }
+      return;
+    }
+    return ue.call(this, e, dt);
+  };
+  Game.prototype.update = function (dt) {
+    up.call(this, dt);
+    try {
+      if (NET.on && NET.role === 'guest') return; const g = this, p = g.player; if (!p || g.violenceT > 0) return;
+      LIFE.t -= dt; if (LIFE.t > 0) return; LIFE.t = 1.1 + Math.random() * 1.2;
+      const near = g.enemies.filter(e => lfOk(g, e) && !e.talk && Math.abs(e.x - p.x) < 700);
+      const busy = g.enemies.filter(e => e.life).length; if (busy >= LIFE.max || near.length < 1) return;
+      const free = near.filter(e => !e.life), a = free[Math.floor(Math.random() * free.length)]; if (!a) return;
+      const buddy = free.filter(z => z !== a && Math.abs(z.x - a.x) < 260 && Math.abs(z.y - a.y) < 80).sort((u, v) => Math.abs(u.x - a.x) - Math.abs(v.x - a.x))[0], r = Math.random();
+      const pair = (k, t) => { const A = { k, t, hunter: true, partner: buddy, cool: 0, ang: 0 }, B = { k, t, hunter: false, partner: a, cool: 0, ang: 3.14 }; A.mate = B; B.mate = A; a.life = A; buddy.life = B; };
+      if (buddy && r < 0.28) { pair('chase', 9 + Math.random() * 6); lfSay(a, 'Attrape-moi si tu peux !'); setTimeout(() => lfSay(buddy, 'Pas cap, je t\'attrape !'), 1800); }
+      else if (buddy && r < 0.42) pair('dance2', 7 + Math.random() * 4);
+      else if (buddy && r < 0.58) { pair('greet', 8); buddy.life = null; a.life = { k: 'greet', t: 8, hunter: true, partner: buddy, cool: 0 }; buddy.life = { k: 'avoid', t: 0.01, partner: a }; buddy.life = null; a.life.mate = null; a.life.partner = buddy; buddy.life = { k: 'greet', t: 8, hunter: false, partner: a, cool: 0 }; a.life.mate = buddy.life; buddy.life.mate = a.life; }
+      else if (buddy && r < 0.68 && Math.abs(buddy.x - a.x) < 50) { const A = { k: 'avoid', t: 3, partner: buddy }, B = { k: 'avoid', t: 3, partner: a }; A.mate = B; B.mate = A; a.life = A; buddy.life = B; }
+      else if (r < 0.82) a.life = { k: 'dance', t: 5 + Math.random() * 4 };
+      else if (r < 0.92) a.life = { k: 'look', t: 8, oy: (Math.random() - 0.5) * 40, said: 0 };
+      else a.life = { k: 'stroll', t: 10, gx: a.x + (Math.random() - 0.5) * 500, gy: GROUND_TOP + Math.random() * (GROUND_BOTTOM - GROUND_TOP) };
+    } catch (x) { }
+  };
+  const rs = Game.prototype.reset; Game.prototype.reset = function () { try { for (const e of this.enemies) e.life = null; } catch (x) { } return rs.apply(this, arguments); };
+})();
 
 
 </script></body></html>
