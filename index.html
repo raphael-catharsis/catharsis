@@ -1288,7 +1288,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v136';
+const VERSION = 'v137';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -3102,6 +3102,30 @@ function melRev(c, k) {
     const cv = c.createConvolver(); cv.buffer = b; const w = c.createGain(); w.gain.value = 0.5; const inp = c.createGain(); inp.connect(cv); cv.connect(w); w.connect(Snd.master); MREV = { c, inp, w }; }
   MREV.w.gain.value = 0.55 + 0.45 * k; return MREV.inp;
 }
+
+// v137 : notes en stereo. Panoramique selon la position de l'ennemi touche (sinon selon la hauteur de la note), plus un echo stereo ping-pong doux.
+let MECHO = null;
+function melEcho(c) {
+  if (MECHO && MECHO.c === c) return MECHO.inp;
+  const inp = c.createGain(), mk = (d, p) => { const dl = c.createDelay(1), g = c.createGain(), pn = c.createStereoPanner ? c.createStereoPanner() : null; dl.delayTime.value = d; g.gain.value = 0.22; inp.connect(dl); dl.connect(g); if (pn) { pn.pan.value = p; g.connect(pn); pn.connect(Snd.master); } else g.connect(Snd.master); };
+  mk(0.19, -0.8); mk(0.31, 0.8); MECHO = { c, inp }; return inp;
+}
+function melPan(semi) {
+  let p = 0, g = (typeof game !== 'undefined') ? game : null;
+  try { let best = null, bt = 0; if (g && g.enemies) for (const e of g.enemies) if (e.hurtTimer > bt) { bt = e.hurtTimer; best = e; }
+    const pitch = Math.max(-1, Math.min(1, semi / 12)) * 0.5;
+    if (best && g.player) p = Math.max(-1, Math.min(1, (best.x - g.player.x) / 240)) * 0.8 + pitch * 0.2; else { MEL.alt = -(MEL.alt || 0.4); p = MEL.alt + pitch * 0.3; } } catch (e) { }
+  return Math.max(-0.95, Math.min(0.95, p));
+}
+function melBell(c, f, vol, dur, t, pan, k) {
+  const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  const pn = c.createStereoPanner ? c.createStereoPanner() : null; if (pn) pn.pan.value = pan;
+  const out = pn || g; if (pn) g.connect(pn); out.connect(Snd.master); out.connect(melRev(c, 0.6 + 0.4 * k)); const ec = melEcho(c); const eg = c.createGain(); eg.gain.value = 0.6; out.connect(eg); eg.connect(ec);
+  const parts = [[1, 1, 1], [2.76, 0.32, 0.45], [5.4, 0.12, 0.22]], oscs = [];
+  for (const [r, a, dk] of parts) { const o = c.createOscillator(), pg = c.createGain(); o.type = 'sine'; o.frequency.value = f * r; pg.gain.setValueAtTime(a, t); pg.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(0.08, dur * dk)); o.connect(pg); pg.connect(g); oscs.push([o, pg]); }
+  MEL.act = (MEL.act || 0) + 1; oscs[0][0].onended = () => { MEL.act--; try { for (const [o, pg] of oscs) { o.disconnect(); pg.disconnect(); } g.disconnect(); if (pn) pn.disconnect(); eg.disconnect(); } catch (e) { } };
+  for (const [o] of oscs) { o.start(t); o.stop(t + dur + 0.03); }
+}
 function melodyNote() {
   try {
     const nn = performance.now(); if (nn - (MEL.last || 0) < 35) return; MEL.last = nn;   // v127 : un impact = une seule note (pas de doublon dans la meme image)
@@ -3109,15 +3133,21 @@ function melodyNote() {
     if (gap > 2.5) { MEL.i = 0; MEL.chain = 0; MEL.seq = melPick(); }
     else if (gap > 0.6) MEL.chain = Math.max(0, MEL.chain - (gap - 0.6) * 8);
     MEL.chain = Math.min(30, MEL.chain + 1);
-    if ((MEL.act || 0) >= 6) { MEL.i = (MEL.i + 1) % (MEL.seq || MEL_FJ).length; return; }
-    const semi = (MEL.seq || MEL_FJ)[MEL.i], f = 261.63 * Math.pow(2, semi / 12) * 2; MEL.i = (MEL.i + 1) % (MEL.seq || MEL_FJ).length;
-    const k = MEL.chain / 30, vol = Math.min(0.55, (0.27 + 0.17 * Math.pow(k, 0.8)) * melVel()) * (Snd.sfxVol || 0.35) / 0.35, dur = Math.max(0.25, Math.min(0.5, gap * 1.2)), t = c.currentTime;   // v125 : cloche claire, bien plus forte qu'avant
-    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); g.connect(Snd.master); const rg = melRev(c, 0.6 + 0.4 * k); g.connect(rg);
-    // timbre cloche/vibraphone : fondamentale + partiels inharmoniques qui s'eteignent plus vite
-    const parts = [[1, 1, 1], [2.76, 0.32, 0.45], [5.4, 0.12, 0.22]], oscs = [];
-    for (const [r, a, dk] of parts) { const o = c.createOscillator(), pg = c.createGain(); o.type = 'sine'; o.frequency.value = f * r; pg.gain.setValueAtTime(a, t); pg.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(0.08, dur * dk)); o.connect(pg); pg.connect(g); oscs.push([o, pg]); }
-    MEL.act = (MEL.act || 0) + 1; oscs[0][0].onended = () => { MEL.act--; try { for (const [o, pg] of oscs) { o.disconnect(); pg.disconnect(); } g.disconnect(); } catch (e) { } };
-    for (const [o] of oscs) { o.start(t); o.stop(t + dur + 0.03); }
+    if ((MEL.act || 0) >= 7) { MEL.i = (MEL.i + 1) % (MEL.seq || MEL_FJ).length; return; }
+    const seq = MEL.seq || MEL_FJ, semi = seq[MEL.i], ni = MEL.i; MEL.i = (MEL.i + 1) % seq.length;
+    if (ni === 0 || MEL.key == null) { MEL.key = [-5, -3, -2, 0, 0, 2, 3, 5][Math.floor(Math.random() * 8)]; MEL.style = Math.floor(Math.random() * 4); }   // v137 : tonalite et style d'accompagnement differents a chaque reprise
+    const f = 261.63 * Math.pow(2, (semi + MEL.key) / 12) * 2;
+    const k = MEL.chain / 30, vol = Math.min(0.55, (0.27 + 0.17 * Math.pow(k, 0.8)) * melVel()) * (Snd.sfxVol || 0.35) / 0.35, dur = Math.max(0.25, Math.min(0.5, gap * 1.2)), t = c.currentTime;
+    const pan = melPan(semi);
+    melBell(c, f, vol, dur, t, pan, k);   // melodie
+    if ((MEL.act || 0) <= 4) {            // harmonie / accompagnement (seulement si peu de voix actives)
+      const st = MEL.style;
+      if (ni % 4 === 0) melBell(c, f / 4, vol * 0.7, Math.max(0.5, dur * 1.6), t, -pan * 0.6, k);                         // basse sur le temps fort
+      if (st === 1 && ni % 2 === 0) melBell(c, f * Math.pow(2, 7 / 12), vol * 0.45, dur, t, -pan, k);                      // quinte
+      else if (st === 2 && ni % 8 === 4) { melBell(c, f * Math.pow(2, 4 / 12), vol * 0.38, dur, t, 0.5, k); melBell(c, f * Math.pow(2, 7 / 12), vol * 0.38, dur, t, -0.5, k); }   // accord
+      else if (st === 3 && Math.random() < 0.35) melBell(c, f * 2, vol * 0.4, dur * 0.8, t + 0.11, -pan, k);                // petit echo aigu decale
+      if (ni % 16 === 15 && Math.random() < 0.5) melBell(c, f * 2, vol * 0.5, dur, t + 0.09, pan, k);                       // ornement de fin de phrase
+    }
   } catch (e) { }
 }
 (function () { const sh = SFX.hit; SFX.hit = function (k, d, p) { try { if (!p) melodyNote(); } catch (e) { } return sh.apply(this, arguments); }; })();
@@ -3569,6 +3599,31 @@ function drawChests(c, g, camX, viewW) {
     try { for (const e of this.enemies) { const s = e.say; if (s && s.t > 0 && s.q && !s.sh) { s.qw = (s.qw || 0) + dt; if (s.qw > 6) s.t = 0; else s.t += dt; } } } catch (x) { }
     return r;
   };
+})();
+
+// v137 : son stable en mode rage avec beaucoup d'ennemis. Budget de voix global : debit maximal par seconde pour les sons d'effets (plus strict en rage) et refus des nouveaux sons non essentiels quand trop de sources audio sont vivantes.
+// Les tirs, la melodie des notes et le son de mort/serie ne sont pas limites ici (ils ont deja leurs propres plafonds). Les sons refuses ne sont simplement pas joues : plus d'arret force de sources en cours de lecture (qui faisait des clics).
+const ABUD = { win: [], dropped: 0 };
+function abudOk(max) {
+  try {
+    const n = performance.now(), rage = (typeof RAGEV !== 'undefined' && RAGEV > 0.25), alive = (typeof AUDIOSTAT !== 'undefined') ? AUDIOSTAT.alive.size : 0;
+    if (alive > 52) { ABUD.dropped++; return false; }
+    while (ABUD.win.length && n - ABUD.win[0] > 1000) ABUD.win.shift();
+    const lim = (rage ? 0.55 : 1) * max * (alive > 36 ? 0.5 : 1);
+    if (ABUD.win.length >= lim) { ABUD.dropped++; return false; }
+    ABUD.win.push(n); return true;
+  } catch (e) { return true; }
+}
+(function () {
+  try {
+    for (const k of Object.keys(SFX)) {
+      const f = SFX[k]; if (typeof f !== 'function' || /^(hit|swing|jump)$|shot|break|streak|die|death|kill|explo/i.test(k)) continue;
+      SFX[k] = function () { if (!abudOk(24)) return; return f.apply(this, arguments); };
+    }
+    const wrap = (name, max) => { try { const f = eval(name); if (typeof f !== 'function') return; const w = function () { if (!abudOk(max)) return; return f.apply(this, arguments); }; eval(name + ' = w'); } catch (e) { } };
+    const wrapK = (name, max, re) => { try { const f = eval(name); if (typeof f !== 'function') return; const w = function (k) { if (re.test(k) && !abudOk(max)) return; return f.apply(this, arguments); }; eval(name + ' = w'); } catch (e) { } };
+    wrap('gooSnd', 16); wrapK('pistPlay', 20, /^impacts$/); wrap('rsfxPlay', 14); wrap('gooNoise', 14); wrap('vmBurp', 4);
+  } catch (e) { }
 })();
 
 
