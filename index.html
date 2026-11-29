@@ -1318,7 +1318,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v147';
+const VERSION = 'v148';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -4100,6 +4100,7 @@ const GLB = { url: 'https://catharsis-jeu-default-rtdb.firebaseio.com', best: nu
     for (const b of BADW) if (w.includes(' ' + b + ' ')) return 'mot interdit';
     return '';
   }
+  window.glbBad = bad;
   const esc = s => String(s == null ? '' : s);
   const st = document.createElement('style');
   st.textContent = '#gbest{position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:3;font:11px sans-serif;color:rgba(255,230,120,.9);text-shadow:0 0 3px #000,0 0 3px #000;pointer-events:none;display:none;white-space:nowrap;max-width:46vw;overflow:hidden;text-overflow:ellipsis}' +
@@ -4180,6 +4181,137 @@ const GLB = { url: 'https://catharsis-jeu-default-rtdb.firebaseio.com', best: nu
     };
   }
   const wb = document.createElement('button'); wb.id = 'wallbtn'; wb.textContent = 'MUR'; wb.onclick = e => { e.stopPropagation(); openWall(); }; wb.addEventListener('pointerdown', e => e.stopPropagation()); document.body.appendChild(wb);
+})();
+/* v148 : nom du joueur au-dessus de la tete (clic sur la bulle = changer de nom) + liste des parties en ligne (Firebase, node /lobby). Si le reseau echoue : rien ne change, le jeu n'est pas touche. */
+(function () {
+  const NM = { me: '', names: {}, rect: null };
+  function clean(s) { s = String(s == null ? '' : s).replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 12); try { if (s && window.glbBad && window.glbBad(s)) return '?'; } catch (e) { } return s; }
+  function loadMe() { let v = ''; try { v = localStorage.getItem('cath_pseudo') || ''; } catch (e) { } v = clean(v); NM.me = v || 'Joueur'; }
+  loadMe();
+  function pauseOn(on) { try { if (typeof NET !== 'undefined' && NET.on) return; if (on) { paused = true; keys = {}; pointers.clear(); recomputePressed(); } else { paused = false; last = 0; } } catch (e) { } }
+  // ---- dessin : bulle du joueur local + noms des autres ----
+  function bubble(c, f, t) {
+    const x = f.x, y = f.y - (f.z || 0) - 118;
+    c.save(); c.font = 'bold 14px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    const w = Math.max(40, c.measureText(t).width + 18), h = 24, l = x - w / 2, tp = y - h / 2;
+    c.fillStyle = 'rgba(255,255,255,.93)'; c.strokeStyle = '#111'; c.lineWidth = 2;
+    c.beginPath(); if (c.roundRect) c.roundRect(l, tp, w, h, 9); else c.rect(l, tp, w, h); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(x - 6, tp + h); c.lineTo(x, tp + h + 8); c.lineTo(x + 6, tp + h); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#111'; c.fillText(t, x, y + 1);
+    try { if (c.canvas === cv) { const m = c.getTransform(), k = cv.width / (cv.clientWidth || cv.width); NM.rect = { x0: (m.a * l + m.e) / k, x1: (m.a * (l + w) + m.e) / k, y0: (m.d * tp + m.f) / k, y1: (m.d * (tp + h + 8) + m.f) / k }; } else NM.rect = null; } catch (e) { NM.rect = null; }
+    c.restore();
+  }
+  function tag(c, f, t, col) { c.save(); c.font = 'bold 12px sans-serif'; c.textAlign = 'center'; c.fillStyle = col; c.strokeStyle = 'rgba(0,0,0,.8)'; c.lineWidth = 3; c.strokeText(t, f.x, f.y - (f.z || 0) - 114); c.fillText(t, f.x, f.y - (f.z || 0) - 114); c.restore(); }
+  const dwp = drawWorld;
+  drawWorld = function (c, g, camX, viewW) {
+    dwp(c, g, camX, viewW);
+    try {
+      if (title) { NM.rect = null; return; }
+      const p = g.player; if (p && !p.exploded && !g.gameOver) bubble(c, p, NM.me); else NM.rect = null;
+      if (typeof NET !== 'undefined' && NET.on) {
+        const COL = { J1: '#FFD84F', J2: '#4FE0FF', J3: '#7CFF6B', J4: '#FF7CE0' }, lst = [];
+        if (g.player2) lst.push([g.player2, NET.role === 'host' ? 'J2' : 'J1']);
+        if (NET.role === 'host') NET.slots.slice(1).forEach((s, i) => { if (s.p) lst.push([s.p, 'J' + (i + 3)]); }); else (g.others || []).forEach(f => lst.push([f, f.netLabel || 'J?']));
+        for (const [f, lb] of lst) { const n = NM.names[lb]; if (n && !f.exploded) tag(c, f, n, COL[lb] || '#fff'); }
+      }
+    } catch (e) { }
+  };
+  // ---- reseau : echange des noms ----
+  const nd = netData;
+  netData = function (m, s) {
+    try {
+      let o = m; if (typeof o === 'string') { if (o.charAt(0) !== '{' || o.length > 600 || o.indexOf('"nm') < 0) return nd(m, s); o = JSON.parse(o); }
+      if (o && o.t === 'nm') { if (NET.role === 'host' && s) s.name = clean(o.n); return; }
+      if (o && o.t === 'nms') { if (NET.role === 'guest' && o.m && typeof o.m === 'object') { const r = {}; for (const k of ['J1', 'J2', 'J3', 'J4']) if (typeof o.m[k] === 'string') r[k] = clean(o.m[k]); NM.names = r; } return; }
+    } catch (e) { }
+    return nd(m, s);
+  };
+  setInterval(() => {
+    try {
+      if (typeof NET === 'undefined' || !NET.on) { NM.names = {}; return; }
+      if (NET.role === 'guest') netSend({ t: 'nm', n: NM.me });
+      else if (NET.role === 'host') { const r = { J1: NM.me }; NET.slots.forEach((s, i) => { if (s.name) r['J' + (i + 2)] = s.name; }); NM.names = r; netSend({ t: 'nms', m: r }); }
+    } catch (e) { }
+  }, 2500);
+  // ---- changer son nom ----
+  const ov = document.createElement('div'); ov.id = 'nmov';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:13;background:rgba(0,0,0,.8);display:none;align-items:center;justify-content:center;font:14px sans-serif;color:#fff';
+  document.body.appendChild(ov);
+  ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'click', 'keydown', 'keyup'].forEach(ev => ov.addEventListener(ev, e => e.stopPropagation()));
+  let open = false;
+  function closeNm() { ov.style.display = 'none'; ov.innerHTML = ''; if (open) { open = false; pauseOn(false); } }
+  function openNm() {
+    if (open) return; open = true; pauseOn(true);
+    ov.innerHTML = '<div style="background:#111;border:2px solid #fff;border-radius:6px;padding:12px;width:min(340px,90vw);display:flex;flex-direction:column;gap:8px"><div style="font-size:16px"><b>Ton nom</b> <span style="color:#aaa;font-size:12px">(12 lettres max, pas de lien ni de numero)</span></div></div>';
+    const b = ov.firstChild, i = document.createElement('input'), msg = document.createElement('div'), row = document.createElement('div'), ok = document.createElement('button'), no = document.createElement('button');
+    i.maxLength = 12; i.value = NM.me; i.style.cssText = 'background:#000;color:#fff;border:1px solid #888;border-radius:4px;padding:8px;font:16px sans-serif;width:100%;box-sizing:border-box';
+    msg.style.cssText = 'color:#ff8a80;min-height:16px'; row.style.cssText = 'display:flex;gap:8px;justify-content:flex-end';
+    for (const x of [ok, no]) x.style.cssText = 'padding:8px 14px;border-radius:5px;border:1px solid #888;background:#2b2b36;color:#fff;font:14px sans-serif';
+    ok.textContent = 'OK'; no.textContent = 'Annuler'; row.append(no, ok); b.append(i, msg, row);
+    const go = () => { const v = i.value.trim().slice(0, 12); if (!v) { msg.textContent = 'Entre un nom'; return; } let e = ''; try { e = window.glbBad ? window.glbBad(v) : ''; } catch (x) { } if (e) { msg.textContent = 'Nom refuse : ' + e; return; } try { localStorage.setItem('cath_pseudo', v); } catch (x) { } NM.me = v; closeNm(); };
+    ok.onclick = go; no.onclick = closeNm; i.addEventListener('keydown', e => { if (e.key === 'Enter') go(); if (e.key === 'Escape') closeNm(); });
+    ov.style.display = 'flex'; setTimeout(() => { try { i.focus(); i.select(); } catch (e) { } }, 50);
+  }
+  window.addEventListener('pointerdown', e => {
+    try {
+      const r = NM.rect; if (!r || title || open || (typeof paused !== 'undefined' && paused)) return;
+      const x = e.clientX, y = e.clientY, pd = 8;
+      if (x >= r.x0 - pd && x <= r.x1 + pd && y >= r.y0 - pd && y <= r.y1 + pd) { e.stopImmediatePropagation(); e.preventDefault(); openNm(); }
+    } catch (x) { }
+  }, true);
+  // ---- liste des parties : l'hote signale sa partie toutes les 8 s ----
+  const DB = 'https://catharsis-jeu-default-rtdb.firebaseio.com';
+  let lastPut = 0, lastKey = '', lastN = 0;
+  setInterval(() => {
+    try {
+      if (typeof NET === 'undefined' || NET.role !== 'host' || !NET.peer || !NET.code) { lastKey = ''; return; }
+      const i = NET.code === 'LOBBY' ? 'catharsis-lobby-' + NET.lobbyI : 'catharsis-' + NET.code, key = i.slice(10).toLowerCase();
+      const n = 1 + NET.slots.filter(k => k.c && k.c.open).length;
+      if (!/^[a-z0-9-]{4,24}$/.test(key)) return;
+      if (key === lastKey && n === lastN && Date.now() - lastPut < 8000) return;
+      lastKey = key; lastN = n; lastPut = Date.now();
+      fetch(DB + '/lobby/' + key + '.json', { method: 'PUT', body: JSON.stringify({ h: NM.me.slice(0, 12), n: Math.min(4, n), i: i, v: String(VERSION).slice(0, 12), t: { '.sv': 'timestamp' } }) }).catch(() => { });
+    } catch (e) { }
+  }, 2000);
+  // ---- liste des parties : affichage dans le cadre ONLINE ----
+  let sec = null, was = false, lastGet = 0;
+  function ensure() {
+    const box = document.getElementById('netBox'); if (!box) return null;
+    if (sec && sec.isConnected) return box;
+    const h2 = box.querySelector('h2'); if (!h2) return null;
+    sec = document.createElement('div'); sec.id = 'netLobby'; sec.style.cssText = 'margin:6px 0 10px;border:1px solid #446;border-radius:6px;padding:8px;background:#14141a';
+    sec.innerHTML = '<div style="font-weight:bold;font-size:14px;color:#8cf">PARTIES EN LIGNE <span id="netLobbyN" style="font-weight:normal;font-size:12px;color:#aaa"></span></div><div id="netLobbyL" style="margin-top:6px;font-size:13px;color:#ccc">Chargement...</div>';
+    h2.parentNode.insertBefore(sec, h2.nextSibling); return box;
+  }
+  async function refresh() {
+    const L = document.getElementById('netLobbyL'), N = document.getElementById('netLobbyN'); if (!L) return;
+    try {
+      const r = await fetch(DB + '/lobby.json?orderBy=%22t%22&limitToLast=30', { cache: 'no-store' }); if (!r.ok) throw 0;
+      let now = Date.now(); try { const d = Date.parse(r.headers.get('Date')); if (d) now = d; } catch (e) { }
+      const o = await r.json() || {}, a = Object.values(o).filter(x => x && typeof x.i === 'string' && typeof x.h === 'string' && now - x.t < 45000 && /^catharsis-[A-Za-z0-9-]{3,14}$/.test(x.i)).sort((p, q) => q.t - p.t);
+      L.textContent = '';
+      let tot = 0; for (const x of a) tot += x.n || 1;
+      N.textContent = a.length ? '(' + tot + ' joueur' + (tot > 1 ? 's' : '') + ', ' + a.length + ' partie' + (a.length > 1 ? 's' : '') + ')' : '';
+      if (!a.length) { L.textContent = 'Aucune partie ouverte pour le moment. Appuie sur CRÉER UNE PARTIE : ton nom apparaitra ici pour les autres.'; return; }
+      for (const x of a) {
+        const row = document.createElement('div'); row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:4px 0;border-top:1px solid #2a2a33';
+        const nm = document.createElement('span'); nm.style.cssText = 'flex:1;color:#fff;word-break:break-word'; nm.textContent = clean(x.h) + ' (' + Math.min(4, x.n || 1) + '/4)';
+        const bt = document.createElement('button'); bt.textContent = x.n >= 4 ? 'PLEINE' : 'REJOINDRE'; bt.disabled = x.n >= 4; bt.style.cssText = 'padding:8px 12px;font-size:13px;background:' + (x.n >= 4 ? '#444' : '#2a9d4a') + ';color:#fff;border:0;border-radius:6px';
+        bt.onclick = () => {
+          const fail = w => netMsg(w === 'full' ? 'Cette partie est pleine.' : w === 'gone' ? 'Cette partie vient de se fermer.' : w === 'timeout' ? 'Pas de réponse. Le réseau mobile bloque peut-être la connexion directe.' : 'Erreur réseau (' + w + ').');
+          netJoinId(x.i, fail, false);
+        };
+        row.append(nm, bt); L.appendChild(row);
+      }
+    } catch (e) { L.textContent = 'Liste indisponible (pas de connexion). Utilise REJOINDRE UNE PARTIE ou un code.'; }
+  }
+  setInterval(() => {
+    try {
+      const box = ensure(); const op = !!box && box.style.display !== 'none';
+      if (op && (!was || Date.now() - lastGet > 5000)) { lastGet = Date.now(); refresh(); }
+      was = op;
+    } catch (e) { }
+  }, 700);
 })();
 
 
