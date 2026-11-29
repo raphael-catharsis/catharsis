@@ -727,7 +727,7 @@ function pI() { return R.playerImg || R.classic ? R.playerImg : (ckP = ckP || ck
 function eI() { return R.enemyImg || R.classic ? R.enemyImg : (ckE = ckE || ckr(48, 90, 8, '#ffe0e0', '#c09090')); }
 function bI() { return R.bgImg || R.classic ? R.bgImg : (ckB = ckB || ckr(800, 400, 400, '#7FB2E5', '#7FB2E5')); }
 function gI() { return R.groundImg || R.classic ? R.groundImg : (ckG = ckG || ckr(64, 64, 32, '#C9A66B', '#BF9C60')); }
-const R = { persp: true, classic: false, weaponImg: null, weaponScale: 1, playerImg: null, enemyImg: null, bgImg: null, groundImg: null, groundCover: false, transparentBg: false, SPRITE: 90 };
+const R = { userTex: false, texScale: 1, persp: true, classic: false, weaponImg: null, weaponScale: 1, playerImg: null, enemyImg: null, bgImg: null, groundImg: null, groundCover: false, transparentBg: false, SPRITE: 90 };
 const Q = 2; // resolution des sprites
 const spr = document.createElement('canvas'); spr.width = 220 * Q; spr.height = 150 * Q; const sc = spr.getContext('2d');
 const PX = 110, PY = 112; // pivot (pieds) dans le canevas sprite, en unites
@@ -1157,6 +1157,13 @@ function drawGroundPersp(c, camX, viewW) {
   for (let i = 0; i < GP.n; i++) { const r = GP.rows[i]; let sh = (-camX) % r.P; if (sh < 0) sh += r.P; c.drawImage(GP.cv, 0, i * band, GP.cv.width, band, camX + sh - r.P, r.y, GP.cv.width, band + 0.4); }
   c.restore(); c.fillStyle = 'rgba(0,0,0,.33)'; fr(c, camX, y0, camX + viewW, y0 + 3);
 }
+function drawUserTex(c, camX, viewW) {
+  const img = gI(); if (!img || !img.width) return; const s = R.texScale || 1, tw = Math.max(16, img.width * s), th = Math.max(16, img.height * s), ry0 = GROUND_TOP - 30 - WALL_H;
+  c.save(); c.beginPath(); c.rect(camX, ry0, viewW, VIEW_H - ry0); c.clip();
+  const x0 = Math.floor(camX / tw) * tw; let n = 0;
+  for (let y = ry0; y < VIEW_H && n < 400; y += th) for (let x = x0; x < camX + viewW && n < 400; x += tw, n++) c.drawImage(img, x, y, tw + 0.5, th + 0.5);
+  c.restore(); c.fillStyle = 'rgba(0,0,0,.33)'; fr(c, camX, GROUND_TOP - 30, camX + viewW, GROUND_TOP - 27);
+}
 function drawGroundFull(c, camX, viewW) {
   const img = gI(); if (!img || !img.width) return; const ry0 = GROUND_TOP - 30 - WALL_H, H = VIEW_H - ry0, dw = viewW + 4, s = Math.max(dw / img.width, H / img.height), cw = dw / s, ch = H / s;
   c.drawImage(img, (img.width - cw) / 2, (img.height - ch) / 2, cw, ch, camX - 2, ry0, dw, H);
@@ -1187,8 +1194,9 @@ function drawWorld(c, g, camX, viewW) {
     for (let x = Math.floor(camX / 80) * 80; x < camX + viewW; x += 80) fr(c, x, GROUND_TOP - 30, x + 2, VIEW_H);
   }
   if (R.groundCover && gI()) drawGroundFull(c, camX, viewW);   /* v131 : sol importe = une seule image en grand, ratio conserve, recadree pour couvrir sol + mur, sans mosaique ni perspective */
+  else if (R.userTex && gI()) drawUserTex(c, camX, viewW);   /* v132 : texture importee = taille d'origine (x echelle choisie), repetee en carrelage, sans perspective ni reduction */
   else if (gI()) { if (R.persp) { try { drawGroundPersp(c, camX, viewW); } catch (e) { drawGroundImg(c, camX, viewW); } } else drawGroundImg(c, camX, viewW); }
-  if (!R.bgImg && !(R.groundCover && gI())) drawBackWall(c, camX, viewW);
+  if (!R.bgImg && !(R.groundCover && gI()) && !(R.userTex && gI())) drawBackWall(c, camX, viewW);
   drawBaked(c, camX, viewW);
   if (typeof drawGooGround === 'function') drawGooGround(c, g, camX, viewW);
   for (const fn of GROUND_LAYERS) { try { fn(c, g, camX, viewW); } catch (e) { } }
@@ -1271,7 +1279,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v131';
+const VERSION = 'v132';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1292,11 +1300,12 @@ function toast(m) { toastMsg = m; toastT = 2.5; }
 
 /* ---- images ---- */
 const SLOT_KEYS = ['perso', 'ennemi', 'decor', 'sol', 'arme'];
-function setSlot(i, img) { if (i === 0) R.playerImg = img; else if (i === 1) R.enemyImg = img; else if (i === 2) R.bgImg = img; else if (i === 4) R.weaponImg = img; else R.groundImg = img; }
+function setSlot(i, img) { if (i === 0) R.playerImg = img; else if (i === 1) R.enemyImg = img; else if (i === 2) R.bgImg = img; else if (i === 4) R.weaponImg = img; else { R.groundImg = img; R.userTex = !!img; } }
 function loadImgFromURL(url) { return new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = url; }); }
 R.weaponScale = store.get('wscale', 1); R.classic = store.get('classic', false);
 for (let i = 0; i < 5; i++) { const u = store.get('img_' + SLOT_KEYS[i], null); if (u) loadImgFromURL(u).then(im => { if (im) setSlot(i, im); if (i === 3 && store.get('ground', -1) === 100 && im) { R.groundImg = im; R.groundCover = true; } }); }
-function setGround(idx) { store.set('ground', idx); R.groundCover = idx === 100; if (idx < 0) R.groundImg = null; else if (idx === 100) { const u = store.get('img_sol', null); if (u) loadImgFromURL(u).then(im => { R.groundImg = im; }); } else R.groundImg = makeTexture(idx); }
+try { R.texScale = Number(store.get('texscale', 1)) || 1; } catch (e) { }
+function setGround(idx) { R.userTex = false; store.set('ground', idx); R.groundCover = idx === 100; if (idx < 0) R.groundImg = null; else if (idx === 100) { const u = store.get('img_sol', null); if (u) loadImgFromURL(u).then(im => { R.groundImg = im; }); } else R.groundImg = makeTexture(idx); }
 { const gi = store.get('ground', -1); if (gi >= 0 && gi !== 100) R.groundImg = makeTexture(gi); if (gi === 100) { R.groundCover = true; const u = store.get('img_sol', null); if (u) loadImgFromURL(u).then(im => { if (im) R.groundImg = im; }); } }
 function fileToImage(file, maxD, removeBg) {
   return new Promise(ok => {
@@ -1345,6 +1354,7 @@ function askImage(slot) {
       if (manual) { closePanel(); c = await openCutout(c); if (!c) return; }
       setSlot(slot, c); store.set('img_' + SLOT_KEYS[slot], c.toDataURL('image/png')); closePanel();
     })));
+    if (slot === 3) { const sc = () => R.texScale || 1; b.appendChild(btn('Echelle de la texture : x' + sc() + ' (appuie pour changer : 0.5 / 1 / 2 / 3)', () => { const o = [0.5, 1, 2, 3], n = o[(o.indexOf(sc()) + 1) % o.length]; R.texScale = n; store.set('texscale', n); closePanel(); toast('Echelle de la texture : x' + n); })); }
     b.appendChild(btn('Revenir a l\'apparence par defaut', () => { setSlot(slot, null); store.set('img_' + SLOT_KEYS[slot], null); closePanel(); }));
   });
 }
