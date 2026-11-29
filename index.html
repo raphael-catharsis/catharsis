@@ -283,7 +283,7 @@ function sndInit() {
   if (Snd.ready) { if (Snd.ctx.state === 'suspended') Snd.ctx.resume(); return; }
   try {
     Snd.ctx = new (window.AudioContext || window.webkitAudioContext)();
-    Snd.master = Snd.ctx.createGain(); Snd.master.gain.value = 0.85; const lim = Snd.ctx.createDynamicsCompressor(); lim.threshold.value = -8; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.12; Snd.master.connect(lim); lim.connect(Snd.ctx.destination);   /* limiteur: jamais de clipping, pas de saturation */
+    Snd.master = Snd.ctx.createGain(); Snd.master.gain.value = 0.8; const lim = Snd.ctx.createDynamicsCompressor(); lim.threshold.value = -8; lim.knee.value = 8; lim.ratio.value = 8; lim.attack.value = 0.005; lim.release.value = 0.25;   /* v129 : limiteur plus doux (avant : coude 0, ratio 20, attaque 2 ms = grésillement en rafale) */ Snd.master.connect(lim); lim.connect(Snd.ctx.destination);   /* limiteur: jamais de clipping, pas de saturation */
     buildSounds(); Snd.ready = true; if (Snd.ambientOn) ambientStart();
   } catch (e) { console.warn('audio', e); }
 }
@@ -1264,7 +1264,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v128';
+const VERSION = 'v129';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -3314,17 +3314,33 @@ function m16Load() {
   const dec = (b64) => { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; };
   SFXPACK.m16.forEach(b => { try { const p = Snd.ctx.decodeAudioData(dec(b), buf => M16R.buf.push(buf), () => { }); if (p && p.catch) p.catch(() => { }); } catch (e) { } });
 }
-function m16Play() {
+// v129 : voix d'armes a part (ne mangent plus le plafond global de 16 sons, et ne sont plus supprimees a sec) :
+// max 5 en meme temps ; la plus ancienne s'eteint en 25 ms (fondu) quand une nouvelle arrive ; attaque 2 ms, fin en fondu ; reverb partagee.
+const GV = { list: [] };
+function gunVoice(buf, vol, rate, wet) {
   try {
-    m16Load(); pistLoad(); const L = M16R.buf; if (!L.length || !Snd.ready) { return; }
-    if (M16R.act >= 4 || !voiceFree(16)) return;   // plafond : jamais d'empilement qui sature
-    let i = Math.floor(Math.random() * L.length); if (L.length > 1 && Math.random() < 0.7) i = (M16R.last + 1) % L.length; M16R.last = i;
-    const c = Snd.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = L[i]; s.playbackRate.value = 0.96 + Math.random() * 0.1; g.gain.value = 0.3 * (Snd.sfxVol || 0.35) / 0.35; s.connect(g); g.connect(Snd.master);
-    if (PIST.rv) { const w = c.createGain(); w.gain.value = 0.22; g.connect(w); w.connect(PIST.rv); }
-    M16R.act++; const d = L[i].duration / s.playbackRate.value; voiceTake(d * 1000 + 100);
-    s.onended = () => { M16R.act = Math.max(0, M16R.act - 1); try { s.disconnect(); g.disconnect(); } catch (e) { } }; s.start();
+    const c = Snd.ctx, t = c.currentTime; audioAlive();
+    GV.list = GV.list.filter(v => v.end > t);
+    while (GV.list.length >= 5) { const o = GV.list.shift(); try { o.g.gain.cancelScheduledValues(t); o.g.gain.setValueAtTime(o.g.gain.value, t); o.g.gain.linearRampToValueAtTime(0, t + 0.025); o.s.stop(t + 0.03); o.end = t + 0.03; } catch (e) { } }
+    const s = c.createBufferSource(), g = c.createGain(); s.buffer = buf; s.playbackRate.value = rate; const v = vol * (Snd.sfxVol || 0.35) / 0.35, d = buf.duration / rate;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.002); g.gain.setValueAtTime(v, t + Math.max(0.01, d - 0.08)); g.gain.linearRampToValueAtTime(0, t + d);
+    s.connect(g); g.connect(Snd.master);
+    if (wet && PIST.rv) { const w = c.createGain(); w.gain.value = wet; g.connect(w); w.connect(PIST.rv); s.onended = () => { try { s.disconnect(); g.disconnect(); w.disconnect(); } catch (e) { } }; }
+    else s.onended = () => { try { s.disconnect(); g.disconnect(); } catch (e) { } };
+    s.start(t); GV.list.push({ s, g, end: t + d });
   } catch (e) { }
 }
+function m16Play() {
+  try {
+    m16Load(); pistLoad(); const L = M16R.buf; if (!L.length || !Snd.ready) return;
+    let i = Math.floor(Math.random() * L.length); if (L.length > 1 && Math.random() < 0.7) i = (M16R.last + 1) % L.length; M16R.last = i;
+    gunVoice(L[i], 0.24, 0.96 + Math.random() * 0.1, 0.18);
+  } catch (e) { }
+}
+{ const pp0 = pistPlay; pistPlay = function (kind, vol, rate, wet, delay) {
+  if (kind === 'shots') { try { const L = PIST.buf.shots; if (!L.length || !Snd.ready) return; let i = Math.floor(Math.random() * L.length); if (L.length > 1 && Math.random() < 0.7) i = (PIST.last + 1) % L.length; PIST.last = i; gunVoice(L[i], vol, rate, wet); } catch (e) { } return; }
+  return pp0.apply(this, arguments);
+}; }
 { const g1 = window.gunSnd; window.gunSnd = function (w) { if (w && w.m16r) { m16Play(); return; } return g1 ? g1.apply(this, arguments) : undefined; }; }
 (function () {
   const base = ARSENAL.items.find(d => d.gun && !d.pist && !d.m16r); if (!base) return;
@@ -3334,7 +3350,7 @@ function m16Play() {
   addEventListener('pointerdown', () => { try { setTimeout(m16Load, 80); } catch (e) { } }, { capture: true, passive: true });
 })();
 // v128 : au corps a corps, un impact reel tres leger se superpose a la note (le son de coup existant reste)
-(function () { const sh = SFX.hit; SFX.hit = function (k, dd, p) { try { if (!p) { pistLoad(); const r = Math.random(); pistPlay('impacts', 0.14 + r * 0.05, 0.9 + r * 0.3, 0.12, 0); } } catch (e) { } return sh.apply(this, arguments); }; })();
+(function () { const sh = SFX.hit; SFX.hit = function (k, dd, p) { try { if (!p && !(curGame && curGame.weapon && curGame.weapon.gun)) { pistLoad(); const r = Math.random(); pistPlay('impacts', 0.14 + r * 0.05, 0.9 + r * 0.3, 0.12, 0); } } catch (e) { } return sh.apply(this, arguments); }; })();
 
 
 </script></body></html>
