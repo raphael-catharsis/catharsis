@@ -1157,6 +1157,11 @@ function drawGroundPersp(c, camX, viewW) {
   for (let i = 0; i < GP.n; i++) { const r = GP.rows[i]; let sh = (-camX) % r.P; if (sh < 0) sh += r.P; c.drawImage(GP.cv, 0, i * band, GP.cv.width, band, camX + sh - r.P, r.y, GP.cv.width, band + 0.4); }
   c.restore(); c.fillStyle = 'rgba(0,0,0,.33)'; fr(c, camX, y0, camX + viewW, y0 + 3);
 }
+function drawGroundFull(c, camX, viewW) {
+  const img = gI(); if (!img || !img.width) return; const ry0 = GROUND_TOP - 30 - WALL_H, H = VIEW_H - ry0, dw = viewW + 4, s = Math.max(dw / img.width, H / img.height), cw = dw / s, ch = H / s;
+  c.drawImage(img, (img.width - cw) / 2, (img.height - ch) / 2, cw, ch, camX - 2, ry0, dw, H);
+  c.fillStyle = 'rgba(0,0,0,.33)'; fr(c, camX, GROUND_TOP - 30, camX + viewW, GROUND_TOP - 27);
+}
 function drawBackgroundImg(c, camX, viewW) {
   const bh = GROUND_TOP - 30 + TOPX + 4, img = bI(), k = bh / img.height, tw = img.width * k, off = camX * 0.5, start = camX - (off % tw) - tw;   // le fond remplit tout le haut de l'ecran jusqu'a l'horizon
   { const dw = viewW + 4, s = Math.max(dw / img.width, bh / img.height), cw = dw / s, ch = bh / s; c.drawImage(img, (img.width - cw) / 2, (img.height - ch) / 2, cw, ch, camX - 2, -TOPX, dw, bh); }   // cover : recadrage centre, sans deformation
@@ -1181,8 +1186,9 @@ function drawWorld(c, g, camX, viewW) {
     for (let y = GROUND_TOP; y < VIEW_H; y += 35) fr(c, camX, y, camX + viewW, y + 2);
     for (let x = Math.floor(camX / 80) * 80; x < camX + viewW; x += 80) fr(c, x, GROUND_TOP - 30, x + 2, VIEW_H);
   }
-  if (gI()) { if (R.persp) { try { drawGroundPersp(c, camX, viewW); } catch (e) { drawGroundImg(c, camX, viewW); } } else drawGroundImg(c, camX, viewW); }
-  if (!R.bgImg) drawBackWall(c, camX, viewW);
+  if (R.groundCover && gI()) drawGroundFull(c, camX, viewW);   /* v131 : sol importe = une seule image en grand, ratio conserve, recadree pour couvrir sol + mur, sans mosaique ni perspective */
+  else if (gI()) { if (R.persp) { try { drawGroundPersp(c, camX, viewW); } catch (e) { drawGroundImg(c, camX, viewW); } } else drawGroundImg(c, camX, viewW); }
+  if (!R.bgImg && !(R.groundCover && gI())) drawBackWall(c, camX, viewW);
   drawBaked(c, camX, viewW);
   if (typeof drawGooGround === 'function') drawGooGround(c, g, camX, viewW);
   for (const fn of GROUND_LAYERS) { try { fn(c, g, camX, viewW); } catch (e) { } }
@@ -1265,7 +1271,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v130';
+const VERSION = 'v131';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
