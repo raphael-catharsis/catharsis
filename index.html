@@ -1318,7 +1318,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v152';
+const VERSION = 'v153';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -4432,7 +4432,7 @@ const GLB = { url: 'https://catharsis-jeu-default-rtdb.firebaseio.com', best: nu
         if (e.m) gh.anim += dt * 12; const dur = gh.attackDur(); gh.attackTimer = e.a ? dur * (1 - ((t / 1000 / dur) % 1)) : 0;
         if (gh.x < camX - 120 || gh.x > camX + viewW + 120) continue;
         c.save(); c.strokeStyle = gh.col; c.lineWidth = 3; c.beginPath(); c.ellipse(gh.x, gh.y, 26, 8, 0, 0, 7); c.stroke(); c.restore();
-        drawFighter(c, gh, g.time);
+        { const w0 = g.weapon, sk = R.playerImg; g.weapon = null; R.playerImg = null; try { drawFighter(c, gh, g.time); } finally { g.weapon = w0; R.playerImg = sk; } }   // v153 : les autres joueurs n'ont ni ton arme ni ton skin
         c.save(); c.font = 'bold 13px sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = '#000'; c.fillStyle = gh.col; const ty = gh.y - (gh.z || 0) - 118; c.strokeText(e.n, gh.x, ty); c.fillText(e.n, gh.x, ty); c.restore();
       }
       for (const p of Object.keys(ghosts)) if (!MP.others[p]) delete ghosts[p];
