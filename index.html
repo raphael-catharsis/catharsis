@@ -1318,7 +1318,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v145';
+const VERSION = 'v146';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -2927,7 +2927,7 @@ function critUpdate(g, dt) {
     A.push({ id: ++CRIT.id, k, x: Math.max(-200, s.x + side * (520 + Math.random() * 200)), y: Math.max(150, Math.min(VIEW_H - 20, s.y + (Math.random() - 0.5) * 30)), face: -side, eat: 0, bt: 0, ph: Math.random() * 6, wait: 0 });
   }
   for (let i = A.length - 1; i >= 0; i--) {
-    const a = A[i]; a.ph += dt * (a.eat ? 9 : 14); a.eat = 0; if (!a.te) { a.cl = undefined; if (a.cy) { a.cy *= 0.8; if (a.cy < 0.5) a.cy = 0; } }
+    const a = A[i]; if (a.att) { andyCritStep(a, i, A, g, dt); continue; } a.ph += dt * (a.eat ? 9 : 14); a.eat = 0; if (!a.te) { a.cl = undefined; if (a.cy) { a.cy *= 0.8; if (a.cy < 0.5) a.cy = 0; } }
     if (a.te) { const e = a.te; if (!e || e.dead() || !e.spots || !e.spots.some(s => s.type === 'b') || g.enemies.indexOf(e) < 0) { a.te = null; } else { const dx = e.x - a.x, dy = e.y - a.y, d = Math.hypot(dx, dy); if (d > 14) { const m = Math.min(150 * dt, d); a.x += dx / d * m; a.y += dy / d * m; if (Math.abs(dx) > 2) a.face = dx > 0 ? 1 : -1; } else { a.eat = 1; if (a.k === 1) { if (a.cl === undefined) a.cl = Math.random() < 0.5 ? 1 : 0; a.cy = (a.cy || 0) + ((a.cl ? 16 + (a.id % 3) * 14 : 0) - (a.cy || 0)) * Math.min(1, dt * 6); } a.bt -= dt; if (a.bt <= 0) { a.bt = 0.5; const j = e.spots.findIndex(s => s.type === 'b'); if (j >= 0) e.spots.splice(j, 1); a.eaten = (a.eaten || 0) + 1; if (a.eaten >= 6) { a.te = null; a.wait = 99; } } } continue; } }
     if (!a.te && a.wait < 90 && ((a.fT = (a.fT || 0) - dt) <= 0)) {   // v142 : parfois, suit un personnage tache d'excrement (max 3 suiveurs par personnage)
       a.fT = 1.5 + Math.random() * 2;
@@ -3995,6 +3995,87 @@ function lfStep(g, e, tx, ty, spd, dt) {
     } catch (x) { }
   };
   const rs = Game.prototype.reset; Game.prototype.reset = function () { try { for (const e of this.enemies) e.life = null; } catch (x) { } return rs.apply(this, arguments); };
+})();
+
+/* v146 : "Andy" (bouton neon dans la barre du haut). Actif : couleurs inversees qui pulsent lentement (~0,55 cycle/s), ennemis plus agressifs, plus durs et plus nombreux (plafonnes), chats et souris qui attaquent (plafonnes), cloche synthetisee, volume un peu plus fort. Desactive : tout est retire et restaure. Jamais actif au demarrage ni en ligne. */
+const ANDY = { on: false, sv: null, es: 1, sp: 1, gain0: null, warned: false };
+function andyBell() {
+  try {
+    if (typeof sndInit === 'function') sndInit(); const c = Snd.ctx; if (!c || !Snd.master) return; if (c.state === 'suspended') c.resume();
+    const t0 = c.currentTime + 0.02;
+    [0, 1.15].forEach((dt, k) => {
+      const base = k ? 196 : 233, out = c.createGain(); out.gain.setValueAtTime(0.0001, t0 + dt); out.gain.exponentialRampToValueAtTime(0.45, t0 + dt + 0.01); out.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 3.2); out.connect(Snd.master);
+      [1, 2.01, 2.76, 4.07, 5.43, 6.8].forEach((m, i) => { const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = base * m * (1 + (i % 2 ? 0.004 : -0.003)); g.gain.value = 0.5 / (1 + i * 0.9); o.connect(g); g.connect(out); o.start(t0 + dt); o.stop(t0 + dt + 3.3); });
+    });
+  } catch (e) { }
+}
+function andyLoud(on) {
+  try { if (!Snd.master) return; if (on && ANDY.gain0 == null) { ANDY.gain0 = Snd.master.gain.value; Snd.master.gain.value = Math.min(1.0, ANDY.gain0 * 1.25); } else if (!on && ANDY.gain0 != null) { Snd.master.gain.value = ANDY.gain0; ANDY.gain0 = null; } } catch (e) { }
+}
+function andySet(on) {
+  if (on === ANDY.on) return; ANDY.on = on;
+  const els = [document.getElementById('cv'), document.getElementById('vid')];
+  for (const el of els) if (el) el.classList.toggle('andyfx', on);
+  const b = document.getElementById('andybtn'); if (b) b.classList.toggle('andyon', on);
+  if (on) {
+    ANDY.sv = { aggr: game.aggr, flee: game.fleeShare }; game.aggr = 2; game.fleeShare = 0; ANDY.es = 0.5; ANDY.sp = 0.5; andyLoud(true); andyBell(); try { toast('Andy'); } catch (e) { }
+  } else {
+    if (ANDY.sv) { game.aggr = ANDY.sv.aggr; game.fleeShare = ANDY.sv.flee; ANDY.sv = null; }
+    for (let i = game.enemies.length - 1; i >= 0; i--) if (game.enemies[i].andy) game.enemies.splice(i, 1);
+    if (game.crit) for (let i = game.crit.length - 1; i >= 0; i--) if (game.crit[i].att) game.crit.splice(i, 1);
+    andyLoud(false);
+  }
+}
+function andyCritStep(a, i, A, g, dt) {
+  const p = g.player; a.ph += dt * 14; a.eat = 0; a.cd = Math.max(0, (a.cd || 0) - dt);
+  if (!ANDY.on || !p) { A.splice(i, 1); return; }
+  const dx = p.x - a.x, dy = p.y - a.y, d = Math.hypot(dx, dy) || 1, sp = (a.k ? 170 : 140) * dt;
+  if (d > 14) { const m = Math.min(sp, d); a.x += dx / d * m; a.y += dy / d * m; } if (Math.abs(dx) > 2) a.face = dx > 0 ? 1 : -1;
+  a.y = Math.max(150, Math.min(VIEW_H - 20, a.y));
+  if (p.attackTimer > 0 && Math.abs(dx) < 60 && Math.abs(dy) < 26) { A.splice(i, 1); return; }
+  if (Math.abs(dx) < 18 && Math.abs(dy) < 12 && p.z < 30 && a.cd <= 0 && p.hurtTimer <= 0 && !p.dead()) {
+    a.cd = 1.4; p.hp--; p.hurtTimer = 1.0; p.knockVx = (dx > 0 ? -1 : 1) * 160;
+    try { const dp = g.bleed(p, a.face, 1); g.hurtFlash = 1; SFX.hit(p.dead(), dp, true); } catch (e) { }
+  }
+}
+(function () {
+  const st = document.createElement('style');
+  st.textContent = '@keyframes andyP{0%,100%{filter:invert(0)}50%{filter:invert(1)}}.andyfx{animation:andyP 1.8s ease-in-out infinite}' +
+    '#topbar button#andybtn{background:#050505;color:#39ff14;border-color:#39ff14;box-shadow:0 0 6px #39ff14,0 0 12px #39ff14;text-shadow:0 0 5px #39ff14}' +
+    '#topbar button#andybtn.andyon{background:#39ff14;color:#000;text-shadow:none}' +
+    '#andywarn{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center}' +
+    '#andywarn div{background:#111;border:2px solid #39ff14;border-radius:8px;color:#fff;font:15px sans-serif;padding:16px;max-width:80vw;text-align:center}' +
+    '#andywarn button{margin:10px 6px 0;padding:10px 16px;font-size:15px;border-radius:6px;border:1px solid #888;background:#2b2b36;color:#fff}';
+  document.head.appendChild(st);
+  const bar = document.getElementById('topbar'); if (!bar) return;
+  const b = document.createElement('button'); b.id = 'andybtn'; b.textContent = 'ANDY';
+  b.onclick = e => {
+    e.stopPropagation(); try { closeTopMenu(); } catch (x) { }
+    if (ANDY.on) { andySet(false); return; }
+    if (typeof NET !== 'undefined' && NET.on) { try { toast('Andy : indisponible en ligne'); } catch (x) { } return; }
+    if (store.get('andyWarned', false)) { andySet(true); return; }
+    const w = document.createElement('div'); w.id = 'andywarn';
+    w.innerHTML = '<div>Attention : avec Andy, l\'ecran pulse (couleurs inversees, lentement) et le jeu devient beaucoup plus dur. A eviter en cas de sensibilite aux lumieres qui clignotent.<br><button id="andyok">Activer Andy</button><button id="andyno">Annuler</button></div>';
+    document.body.appendChild(w);
+    w.querySelector('#andyok').onclick = ev => { ev.stopPropagation(); store.set('andyWarned', true); w.remove(); andySet(true); };
+    w.querySelector('#andyno').onclick = ev => { ev.stopPropagation(); w.remove(); };
+    w.addEventListener('pointerdown', ev => ev.stopPropagation());
+  };
+  b.addEventListener('pointerdown', e => e.stopPropagation());
+  bar.appendChild(b);
+  const u = Game.prototype.update;
+  Game.prototype.update = function (dt) {
+    const r = u.apply(this, arguments);
+    try {
+      if (ANDY.on && !this.gameOver && !(typeof NET !== 'undefined' && NET.on && NET.role === 'guest')) {
+        const g = this, p = g.player; if (ANDY.gain0 == null) andyLoud(true);
+        ANDY.es -= dt; ANDY.sp -= dt;
+        if (ANDY.es <= 0) { ANDY.es = 1.2; if (g.enemies.filter(e => e.andy && !e.dead()).length < 7 && g.enemies.length < 18) { const x = p.x + (Math.random() < 0.5 ? 1 : -1) * (450 + Math.random() * 250); const ne = new Fighter(x, GROUND_TOP + Math.random() * (GROUND_BOTTOM - GROUND_TOP), C.ENEMY_HP * 2, true); Object.assign(ne, { pers: 1, mood: 'fight', wt: 0, wvx: 0, wvy: 0, stagT: 0, fearT: 0, stomp: Math.random() < 0.5, chaosT: 2, andy: true }); g.enemies.push(ne); } }
+        if (ANDY.sp <= 0) { ANDY.sp = 0.9 + Math.random() * 0.8; g.crit = g.crit || []; const na = g.crit.filter(a => a.att).length; if (na < 7) { const side = Math.random() < 0.5 ? -1 : 1; g.crit.push({ id: ++CRIT.id, k: Math.random() < 0.55 ? 0 : 1, x: p.x + side * (480 + Math.random() * 200), y: Math.max(150, Math.min(VIEW_H - 20, p.y + (Math.random() - 0.5) * 60)), face: -side, eat: 0, bt: 0, ph: Math.random() * 6, wait: 0, att: true, cd: 0.5 }); } }
+      }
+    } catch (e) { }
+    return r;
+  };
 })();
 
 
