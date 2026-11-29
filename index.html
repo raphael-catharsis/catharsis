@@ -1318,7 +1318,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v151';
+const VERSION = 'v152';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -4470,6 +4470,38 @@ const GLB = { url: 'https://catharsis-jeu-default-rtdb.firebaseio.com', best: nu
   if (btn) btn.onclick = () => { box.style.display = 'flex'; label(); refresh(); };
   setInterval(refresh, 4000);
   window.MPNET = MP; label();
+})();
+
+/* v152 : un ennemi mort au sol est inerte : plus de degats, et taper dessus fait un impact sourd et mou de cadavre (au lieu du son normal). L'effet visuel (sang) n'est pas touche. Garde ajoutee tout a la fin, sans changer le reste. */
+(function () {
+  const DS = { pre: new Set(), mute: 0, thuds: 0, last: 0 };
+  function thud() {
+    try {
+      const c = Snd.ctx, t0 = now(); if (!c || !Snd.ready || !Snd.master || t0 - DS.last < 110) return; DS.last = t0; DS.thuds++;
+      const v = 0.32 * (Snd.sfxVol || 0.35) / 0.35, t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.16); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+      o.connect(g); g.connect(Snd.master); o.start(t); o.stop(t + 0.22);
+      const n = Math.floor(c.sampleRate * 0.09), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.5);
+      const s = c.createBufferSource(), f = c.createBiquadFilter(), ng = c.createGain(); s.buffer = b; f.type = 'lowpass'; f.frequency.value = 380; ng.gain.value = v * 0.9; s.connect(f); f.connect(ng); ng.connect(Snd.master); s.start(t);
+    } catch (x) { }
+  }
+  const now = () => performance.now();
+  const gu = Game.prototype.update;
+  Game.prototype.update = function (dt) {
+    let snap = null;
+    try { DS.pre.clear(); snap = []; for (const l of [this.enemies, this.corpses]) if (l) for (const e of l) if (e && e.dead && e.dead()) { DS.pre.add(e); snap.push([e, e.hp, e.knockVx]); } } catch (x) { }
+    const r = gu.apply(this, arguments);
+    try { for (const [e, hp, kv] of snap) { if (e.hp > hp) e.hp = hp; e.hurtTimer = 0; e.knockVx = kv; } } catch (x) { }
+    return r;
+  };
+  const bl = Game.prototype.bleed;
+  Game.prototype.bleed = function (e) { try { if (e && DS.pre.has(e)) { DS.mute = now() + 25; thud(); } } catch (x) { } return bl.apply(this, arguments); };
+  const muted = () => now() < DS.mute;
+  const sh = SFX.hit; SFX.hit = function () { if (muted()) return; return sh.apply(this, arguments); };
+  const pi = window.pistImpact; if (typeof pi === 'function') window.pistImpact = function () { if (muted()) return; return pi.apply(this, arguments); };
+  try { const pp = pistPlay; pistPlay = function (k) { if (k === 'impacts' && muted()) return; return pp.apply(this, arguments); }; } catch (x) { }
+  try { const gs = gooSnd; gooSnd = function (k) { if (k === 'hit' && muted()) return; return gs.apply(this, arguments); }; } catch (x) { }
+  window.DEADSAFE = DS;
 })();
 
 
