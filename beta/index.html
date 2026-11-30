@@ -4459,7 +4459,7 @@ const GLB = { url: 'https://catharsis-jeu-default-rtdb.firebaseio.com', best: nu
     try {
       if (!MP.room || title) return; const t = now(), dt = Math.min(0.1, Math.max(0.001, (t - (drawWorld.lt || t)) / 1000)); drawWorld.lt = t;
       for (const p of Object.keys(MP.others)) {
-        const o = MP.others[p], e = o.e; if (!e) continue; let gh = ghosts[p]; if (!gh) { gh = ghosts[p] = new Fighter(e.x, e.y, 100, false); gh.col = 'hsl(' + (parseInt(p.slice(0, 4), 36) % 360) + ',90%,60%)'; }
+        const o = MP.others[p], e = o.e; if (!e) continue; let gh = ghosts[p]; if (!gh) { gh = ghosts[p] = new Fighter(e.x, e.y, 100, false); gh.col = 'hsl(' + ((h0 => (h0 >= 40 && h0 <= 75 ? h0 + 50 : h0))(parseInt(p.slice(0, 4), 36) % 360)) + ',90%,60%)'; }
         const k = Math.min(1, dt * 12); gh.x += (e.x - gh.x) * k; gh.y += (e.y - gh.y) * k; gh.z = e.z; gh.facing = e.f < 0 ? -1 : 1; gh.moving = !!e.m; gh.hp = e.d ? 0 : 100; gh.corpseAlpha = 1; gh.hz = Math.max(0, (gh.hz || 0) - dt); gh.hurtTimer = gh.hz;
         if (e.m) gh.anim += dt * 12; const dur = gh.attackDur(); gh.attackTimer = e.a ? dur * (1 - ((t / 1000 / dur) % 1)) : 0;
         if (gh.x < camX - 120 || gh.x > camX + viewW + 120) continue;
@@ -4837,7 +4837,7 @@ function drawPops(c, g) {
 (function () {
   // v163 : plus aucun texte jaune dans le jeu (annonces, messages du bas, prix des cases verrouillees)
   try {
-    const isY = col => { if (typeof col !== 'string') return false; let r = 0, g = 0, b = 0, m; if ((m = /^#([0-9a-f]{6})$/i.exec(col))) { r = parseInt(m[1].slice(0, 2), 16); g = parseInt(m[1].slice(2, 4), 16); b = parseInt(m[1].slice(4, 6), 16); } else if ((m = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/i.exec(col))) { r = +m[1]; g = +m[2]; b = +m[3]; } else return false; return r >= 200 && g >= 170 && b <= 140 && r - b > 90; };
+    const isY = col => { if (typeof col !== 'string') return false; let r = 0, g = 0, b = 0, m; if ((m = /^#([0-9a-f]{6})$/i.exec(col))) { r = parseInt(m[1].slice(0, 2), 16); g = parseInt(m[1].slice(2, 4), 16); b = parseInt(m[1].slice(4, 6), 16); } else if ((m = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/i.exec(col))) { r = +m[1]; g = +m[2]; b = +m[3]; } else if ((m = /^hsla?\(\s*([\d.]+),\s*([\d.]+)%,\s*([\d.]+)%/i.exec(col))) { const hh = +m[1] % 360; return hh >= 40 && hh <= 70 && +m[2] > 40 && +m[3] > 35; } else return false; return r >= 200 && g >= 170 && b <= 140 && r - b > 90; };
     const pt = pixText; pixText = function (c, s, x, base, size, color, align) { if (isY(color)) return; return pt.apply(this, arguments); };
   } catch (e) { }
   const stop = e => e.stopPropagation();
