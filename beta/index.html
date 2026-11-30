@@ -1308,7 +1308,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v166-beta';
+const VERSION = 'v167-beta';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -4412,18 +4412,28 @@ const GLB = { url: 'https://catharsis-jeu-default-rtdb.firebaseio.com', best: nu
       MP.lastN = n; MP.err = 0; label();
     } catch (e) { MP.err = (MP.err || 0) + 1; label(); }
   }
-  function label() { const b = document.getElementById('netBtn'); if (b) b.textContent = MP.room && (MP.err > 3 || MP.serr > 3) ? 'ONLINE: PAS DE RÉSEAU' : MP.room ? 'ONLINE: ' + MP.lastN + ' JOUEUR' + (MP.lastN > 1 ? 'S' : '') : 'ONLINE'; const s = document.getElementById('mpSt'); if (s) s.textContent = MP.room ? 'Salle ' + MP.room.toUpperCase() + ' : ' + MP.lastN + ' joueur' + (MP.lastN > 1 ? 's' : '') + ' (toi inclus)' : 'Pas en ligne.'; const q = document.getElementById('mpQ'); if (q) q.style.display = MP.room ? 'block' : 'none'; }
+  function label() { const bad = !!(MP.room && (MP.err > 3 || MP.serr > 3)); if (bad !== !!MP.bad) { MP.bad = bad; setMsg(bad ? 'Connexion perdue. Nouvelle tentative automatique…' : 'Connexion retablie.'); } const b = document.getElementById('netBtn'); if (b) b.textContent = MP.room && (MP.err > 3 || MP.serr > 3) ? 'ONLINE: PAS DE RÉSEAU' : MP.room ? 'ONLINE: ' + MP.lastN + ' JOUEUR' + (MP.lastN > 1 ? 'S' : '') : 'ONLINE'; const s = document.getElementById('mpSt'); if (s) s.textContent = MP.room ? 'Salle ' + MP.room.toUpperCase() + ' : ' + MP.lastN + ' joueur' + (MP.lastN > 1 ? 's' : '') + ' (toi inclus)' : 'Pas en ligne.'; const q = document.getElementById('mpQ'); if (q) q.style.display = MP.room ? 'block' : 'none'; }
   function join(room) {
     room = String(room || '').toLowerCase().replace(/[^a-z0-9]/g, ''); if (room.length < 3 || room.length > 8) { setMsg('Code invalide (3 à 8 lettres/chiffres).'); return; }
     if (MP.room) leave(true);
     MP.room = room; MP.others = {}; MP.gone = {}; MP.gdel = {}; MP.serr = 0; MP.lastN = 1;
     try { const g = G(); if (g && !title) g.reset(); } catch (e) { }   // meme depart pour tout le monde : la partie repart de zero
     send(); poll(); startStream(room); MP.tmr = [setInterval(send, 150), setInterval(poll, 100)]; label(); setMsg('Connecté à la salle ' + room.toUpperCase() + '. Le code à partager : ' + room.toUpperCase()); refresh();
+    setTimeout(() => { if (MP.room === room && MP.lastN <= 1 && !(MP.err > 3 || MP.serr > 3)) setMsg('Connecte, mais seul dans la salle ' + room.toUpperCase() + '. L\'autre joueur doit entrer le meme code, avec le jeu ouvert (pas l\'ecran titre).'); }, 12000);
   }
   function leave(silent) {
     if (!MP.room) return; try { fetch(DB + '/mp/' + MP.room + '/' + MP.pid + '.json', { method: 'DELETE', keepalive: true }).catch(() => { }); } catch (e) { }
     MP.tmr.forEach(clearInterval); MP.tmr = []; stopStream(); MP.room = null; MP.others = {}; MP.lastN = 1; label(); if (!silent) setMsg('Salle quittée.');
   }
+  // v167 : reconnexion au retour au premier plan (iOS suspend les onglets), au retour du reseau, et apres une coupure
+  function resume(why) {
+    if (!MP.room) return; const room = MP.room; esFail = 0; MP.lk = ''; MP.serr = 0; MP.err = 0; MP.gone = {}; MP.gdel = {}; MP.rs = Date.now(); MP.off = MP.off;
+    try { stopStream(); startStream(room); send(); poll(); } catch (e) { } label(); setMsg('Reconnecte a la salle ' + room.toUpperCase() + '.');
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') resume('vis'); });
+  addEventListener('pageshow', e => { if (e.persisted) resume('show'); });
+  addEventListener('online', () => resume('online'));
+  addEventListener('offline', () => { if (MP.room) setMsg('Plus de reseau. Reconnexion automatique des que le reseau revient.'); });
   addEventListener('pagehide', () => { if (MP.room) { try { fetch(DB + '/mp/' + MP.room + '/' + MP.pid + '.json', { method: 'DELETE', keepalive: true }); } catch (e) { } } });
   async function auto() {
     setMsg('Recherche d\'une partie…');
@@ -4439,7 +4449,14 @@ const GLB = { url: 'https://catharsis-jeu-default-rtdb.firebaseio.com', best: nu
   }
   async function joinCode(code) {
     code = String(code || '').toLowerCase().replace(/[^a-z0-9]/g, ''); if (code.length < 3) { setMsg('Entre le code de la partie.'); return; }
-    try { const l = await listRooms(), r = l.find(x => x.room === code); if (r && r.n >= MAXP) { setMsg('Cette partie est pleine (8 max).'); return; } } catch (e) { }
+    const C = code.toUpperCase();
+    if (MP.jt && MP.jt.code === code && Date.now() - MP.jt.t < 40000) { MP.jt = null; join(code); return; }   // v167 : 2e appui = entrer quand meme
+    setMsg('Recherche de la salle ' + C + '…');
+    let l;
+    try { l = await listRooms(); } catch (e) { try { MP.off = null; l = await listRooms(); } catch (e2) { MP.jt = { code, t: Date.now() }; setMsg('Impossible de joindre le serveur de jeu. Verifie ta connexion (Wi-Fi ou 4G), coupe VPN, bloqueur de pub ou economie de donnees, puis touche encore REJOINDRE pour reessayer.'); return; } }
+    const r = l.find(x => x.room === code);
+    if (r && r.n >= MAXP) { setMsg('Cette partie est pleine (8 max).'); return; }
+    if (!r) { MP.jt = { code, t: Date.now() }; setMsg('Aucune partie active avec le code ' + C + '. Verifie le code (il n\'y a ni 0, ni 1, ni O, ni I, ni L). Si l\'autre joueur est bien dans la salle, touche encore REJOINDRE pour entrer quand meme.'); return; }
     join(code);
   }
   // ---- dessin des autres joueurs ----
@@ -4470,15 +4487,23 @@ const GLB = { url: 'https://catharsis-jeu-default-rtdb.firebaseio.com', best: nu
     '#mpBox .s{font-size:13px;color:#4cff6a;min-height:18px;margin:6px 0}#mpL button{padding:10px;font-size:14px;text-align:left}#mpL div{font-size:13px;margin:4px 0}';
   document.head.appendChild(st);
   const box = document.createElement('div'); box.id = 'mpBox';
-  box.innerHTML = '<div><h2>EN LIGNE <span style="font-size:12px;color:#4cff6a">' + VERSION + '</span></h2><div class="s" id="mpSt">Pas en ligne.</div>' +
+  box.innerHTML = '<div><h2>EN LIGNE <span style="font-size:12px;color:#4cff6a">' + VERSION + '</span></h2><div class="s" id="mpSt">Pas en ligne.</div><div class="s" id="mpD" style="color:#bbb;min-height:0;margin:0 0 4px"></div>' +
     '<button class="g" id="mpA">REJOINDRE UNE PARTIE</button><button class="g" id="mpC">CRÉER UNE PARTIE</button>' +
     '<input id="mpI" maxlength="8" placeholder="CODE" autocomplete="off" autocapitalize="characters"><button id="mpJ">REJOINDRE AVEC CE CODE</button>' +
     '<div style="margin-top:8px;font-weight:bold">PARTIES EN LIGNE</div><div id="mpL"><div>…</div></div><div class="s" id="mpM"></div>' +
     '<button id="mpQ" style="display:none">QUITTER LA SALLE</button><button id="mpX">FERMER</button></div>';
   document.body.appendChild(box);
   function setMsg(t) { const m = document.getElementById('mpM'); if (m) m.textContent = t; }
+  let diagT = 0;
+  async function diag() {
+    const d = document.getElementById('mpD'); if (!d || Date.now() - diagT < 15000) return; diagT = Date.now();
+    const t0 = Date.now(); let tx = '';
+    try { const r = await tf(DB + '/mp/clk.json?shallow=true', {}, 6000); if (!r.ok) throw new Error('http ' + r.status); await r.text(); tx = 'Serveur : OK (' + (Date.now() - t0) + ' ms)'; if (typeof EventSource === 'undefined') tx += ' | temps reel indisponible, mode classique'; }
+    catch (e) { tx = 'Serveur : injoignable (' + (e && e.name === 'AbortError' ? 'trop lent' : 'erreur reseau') + '). Verifie Wi-Fi/4G, VPN, bloqueur de pub.'; }
+    d.textContent = tx;
+  }
   async function refresh() {
-    if (box.style.display !== 'flex') return; const L = document.getElementById('mpL');
+    if (box.style.display !== 'flex') return; diag(); const L = document.getElementById('mpL');
     try { const l = await listRooms(); L.innerHTML = ''; if (!l.length) { L.innerHTML = '<div>Aucune partie en cours. Crée-en une !</div>'; return; }
       for (const r of l) { const b = document.createElement('button'); b.className = r.n < MAXP ? 'g' : ''; b.disabled = r.n >= MAXP; b.textContent = r.room.toUpperCase() + ' : ' + r.n + '/' + MAXP + ' (' + r.names.slice(0, 3).join(', ') + ')'; b.onclick = () => join(r.room); L.appendChild(b); }
     } catch (e) { L.innerHTML = '<div>Liste indisponible (réseau).</div>'; }
