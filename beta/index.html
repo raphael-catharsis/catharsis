@@ -1319,7 +1319,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v163-beta';
+const VERSION = 'v164-beta';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -4883,6 +4883,39 @@ function drawPops(c, g) {
     };
     setInterval(() => { try { btn.style.display = M.room && !title ? 'block' : 'none'; } catch (e) { } }, 300);
   } catch (e) { }
+})();
+
+// v164 (BETA) : 9 mm = seulement de petits trous, le sang coule de chaque trou ; les tirs repetes au meme endroit agrandissent le trou (de plus en plus abime).
+(function () {
+  const old = Game.prototype.pistHit; if (!old) return;
+  Game.prototype.pistHit = function (e, dir, b) {
+    try {
+      const now = performance.now() / 1000; e.spots = e.spots || []; e.holes = e.holes || [];
+      const dz = Math.max(10, Math.min(78, b.z - e.z));
+      const bx = this.boxOf ? this.boxOf(e) : null;
+      const h = Math.max(0, Math.min(1, (b.z - e.z) / 88)), v = Math.max(0.08, Math.min(0.92, 1 - h)), u = 0.5 + (Math.random() - 0.5) * 0.16;
+      if (bx && this.probe && !this.probe(e, u, v)) { e.spots.push({ dx: (Math.random() - 0.5) * 8, dz, type: 'r', t: now, born: now, r: 2 }); return; }
+      const sz = bx ? Math.max(bx.w, bx.h) : 100, near = 0.07;   // meme zone = a moins de 6 % de la taille du sprite
+      e.hh = (e.hh || []).filter(q => e.holes.indexOf(q.poly) >= 0);
+      let q = null; for (const k of e.hh) if (Math.hypot(k.u - u, (k.v - v) * (bx ? bx.h / bx.w : 1)) < near) { q = k; break; }
+      const mk = (cx, cy, rad) => { const nv = 8, poly = []; for (let i = 0; i < nv; i++) { const a = i * Math.PI * 2 / nv + Math.random() * 0.3, rr = rad * (0.8 + Math.random() * 0.35); poly.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]); } return poly; };
+      if (bx) {
+        if (q) {   // meme endroit : le trou s'agrandit
+          q.n++; q.rad = Math.min(0.09, q.rad * 1.18 + 0.002); const np = mk(bx.l + q.u * bx.w, bx.t + q.v * bx.h, q.rad * sz);
+          q.poly.length = 0; for (const p of np) q.poly.push(p);
+          if (q.n >= 4 && this.chunks.length < 110) { const fl = e.facing, cx = bx.l + q.u * bx.w, cy = bx.t + q.v * bx.h; this.chunks.push({ src: e.isEnemy ? 1 : 0, poly: mk(cx, cy, q.rad * sz * 0.5), cx, cy, flip: fl, x: e.x + fl * cx, y: e.y, z: Math.max(0, e.z - cy), vx: dir * (40 + Math.random() * 90), vz: 50 + Math.random() * 90, rot: 0, vr: (Math.random() - 0.5) * 10, life: 0, landed: false, bounced: false }); }
+        } else {   // nouveau trou : tout petit
+          q = { u, v, n: 1, rad: 0.02 + Math.random() * 0.01 }; q.poly = mk(bx.l + u * bx.w, bx.t + v * bx.h, q.rad * sz);
+          e.holes.push(q.poly); e.hh.push(q); if (e.holes.length > 40) e.holes.shift();
+        }
+      }
+      // le sang coule de ce trou (une coulee par trou ; plus il est touche, plus il y en a)
+      const dx = bx ? (q.u - 0.5) * bx.w : (Math.random() - 0.5) * 8, k = q ? Math.min(3, q.n) : 1;
+      for (let i = 0; i < k; i++) e.spots.push({ dx: dx + (Math.random() - 0.5) * 2, dz: dz + (Math.random() - 0.5) * 2, type: 'r', t: now, born: now + i * 0.12, r: 2.4 });
+      if (e.spots.length > 400) e.spots.splice(0, e.spots.length - 400);
+      for (let i = 0; i < 3 && this.drops.length < 900 * PERF.q + 100; i++) this.drops.push({ x: e.x, y: e.y, z: e.z + dz, vx: dir * (60 + Math.random() * 140), vy: (Math.random() - 0.5) * 50, vz: 30 + Math.random() * 100, r: 1.5 + Math.random() * 1.5, color: 0 });
+    } catch (x) { try { return old.apply(this, arguments); } catch (y) { } }
+  };
 })();
 
 
