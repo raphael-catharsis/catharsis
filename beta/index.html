@@ -1319,7 +1319,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v161-beta';
+const VERSION = 'v162-beta';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -4338,13 +4338,14 @@ const GLB = { url: 'https://catharsis-jeu-default-rtdb.firebaseio.com', best: nu
 /* v151 : NOUVEAU mode en ligne, simple : tous les joueurs d'une salle se voient sur la meme carte (positions synchronisees via Firebase, sans PeerJS, sans hote). Le reste du jeu (ennemis, score) reste local a chaque joueur. L'ancien mode P2P n'est plus accessible. */
 (function () {
   const DB = 'https://catharsis-jeu-default-rtdb.firebaseio.com', MAXP = 8;
-  const MP = { room: null, pid: '', others: {}, off: null, lastN: 1, tmr: [], pvp: 0, ht: null, hn: 0, lk: '', ls: 0 };
+  const MP = { gone: {}, gdel: {}, room: null, pid: '', others: {}, off: null, lastN: 1, tmr: [], pvp: 0, ht: null, hn: 0, lk: '', ls: 0 };
   const rid = n => { const a = 'abcdefghjkmnpqrstuvwxyz23456789'; let s = ''; for (let i = 0; i < n; i++) s += a[Math.floor(Math.random() * a.length)]; return s; };
   MP.pid = rid(8);
   const nm = () => { try { return (window.cathName ? window.cathName() : 'Joueur') || 'Joueur'; } catch (e) { return 'Joueur'; } };
   const now = () => performance.now();
   const G = () => (typeof game !== 'undefined' ? game : null);
-  const jf = (url, opt) => fetch(DB + url, opt).then(r => r.json());
+  const tf = (url, opt, ms) => { const c = typeof AbortController !== 'undefined' ? new AbortController() : null, t = c ? setTimeout(() => { try { c.abort(); } catch (e) { } }, ms || 5000) : 0; return fetch(url, Object.assign({}, opt || {}, c ? { signal: c.signal } : {})).finally(() => clearTimeout(t)); };   // v162 : delai maxi sur chaque requete (une requete qui reste bloquee gelait la synchro pour toujours)
+  const jf = (url, opt) => tf(DB + url, opt).then(r => r.json());
   async function clock() {
     if (MP.off !== null) return MP.off;
     try {
@@ -4372,36 +4373,65 @@ const GLB = { url: 'https://catharsis-jeu-default-rtdb.firebaseio.com', best: nu
   let sending = false;
   async function send() {
     if (!MP.room || sending) return; const b = mine(); if (!b) return; const lk = JSON.stringify(b, (k, v) => k === 't' ? 0 : v), nowT = Date.now(); if (lk === MP.lk && nowT - MP.ls < 1500) return; MP.lk = lk; MP.ls = nowT; sending = true;   /* v154 : n'ecrit que si l'etat change (ou toutes les 1,5 s) : moins d'ecritures */
-    try { await fetch(DB + '/mp/' + MP.room + '/' + MP.pid + '.json', { method: 'PUT', body: JSON.stringify(b) }); } catch (e) { } sending = false;
+    try { await tf(DB + '/mp/' + MP.room + '/' + MP.pid + '.json', { method: 'PUT', body: JSON.stringify(b) }, 4000); MP.serr = 0; } catch (e) { MP.lk = ''; MP.serr = (MP.serr || 0) + 1; if (MP.serr >= 3 && Date.now() - (MP.rs || 0) > 5000 && MP.room) { MP.rs = Date.now(); startStream(MP.room); } label(); } sending = false;
   }
+  // v162 : flux temps reel (EventSource Firebase) : le serveur pousse les changements, plus d'attente de 250 ms ni de telechargement complet de la salle a chaque fois. Si le flux ne marche pas : retour automatique a la lecture classique.
+  let es = null, mirror = {}, esAt = 0, lastFetch = 0, esFail = 0;
+  const setPath = (path, data, merge) => {
+    const seg = String(path || '/').split('/').filter(Boolean);
+    if (!seg.length) { mirror = merge ? Object.assign(mirror, data || {}) : (data || {}); return; }
+    let o = mirror; for (let i = 0; i < seg.length - 1; i++) { if (typeof o[seg[i]] !== 'object' || o[seg[i]] === null) o[seg[i]] = {}; o = o[seg[i]]; }
+    const k = seg[seg.length - 1];
+    if (data === null || data === undefined) delete o[k]; else if (merge && typeof o[k] === 'object' && o[k] !== null && typeof data === 'object') Object.assign(o[k], data); else o[k] = data;
+  };
+  function stopStream() { if (es) { try { es.close(); } catch (e) { } } es = null; mirror = {}; esAt = 0; }
+  function startStream(room) {
+    stopStream(); if (typeof EventSource === 'undefined' || esFail >= 3) return;
+    try {
+      const s = es = new EventSource(DB + '/mp/' + room + '.json');
+      const on = (name, merge) => s.addEventListener(name, ev => { try { if (es !== s) return; const m = JSON.parse(ev.data); if (m && typeof m === 'object') setPath(m.path, m.data, merge); esAt = Date.now(); esFail = 0; } catch (e) { } });
+      on('put', false); on('patch', true); s.addEventListener('keep-alive', () => { if (es === s) esAt = Date.now(); });
+      s.addEventListener('cancel', () => { if (es === s) { esFail++; stopStream(); } }); s.addEventListener('auth_revoked', () => { if (es === s) { esFail++; stopStream(); } });
+    } catch (e) { es = null; esFail++; }
+  }
+  const streamOk = () => !!es && es.readyState === 1 && Date.now() - esAt < 40000;
   let polling = false;
   async function poll() {
-    if (!MP.room || polling) return; polling = true; const room = MP.room;
+    if (!MP.room || polling) return; const room = MP.room;
+    if (streamOk()) { try { ingest(mirror, room); } catch (e) { } return; }
+    if (Date.now() - lastFetch < 250) return; lastFetch = Date.now(); polling = true;
     try {
       const d = (await jf('/mp/' + room + '.json')) || {}; if (room !== MP.room) { polling = false; return; }
+      ingest(d, room);
+    } catch (e) { MP.err = (MP.err || 0) + 1; pruneStale(); label(); }
+    polling = false;
+  }
+  function pruneStale() { const t = now(); for (const p of Object.keys(MP.others)) if (t - MP.others[p].seen > 4000) { MP.gone[p] = MP.others[p].lt; delete MP.others[p]; } MP.lastN = 1 + Object.keys(MP.others).length; }
+  function ingest(d, room) {
+    try {
       const t = now(); let n = 1;
       for (const p of Object.keys(d)) {
         if (p === MP.pid) continue; const e = d[p]; if (!e || typeof e.t !== 'number') continue;
+        if (MP.gone[p] !== undefined) { if (MP.gone[p] === e.t) { if (MP.off !== null && Date.now() + MP.off - e.t > 15000 && !MP.gdel[p]) { MP.gdel[p] = 1; tf(DB + '/mp/' + room + '/' + p + '.json', { method: 'DELETE' }).catch(() => { }); } continue; } delete MP.gone[p]; delete MP.gdel[p]; }   /* v162 : un joueur disparu (plus aucune ecriture) ne revient plus clignoter tant que son noeud ne change pas */
         let o = MP.others[p]; if (!o) o = MP.others[p] = { seen: t, lt: 0 };
         if (e.t !== o.lt) { o.lt = e.t; o.seen = t; }
         o.e = e;
       }
-      for (const p of Object.keys(MP.others)) { const o = MP.others[p], e = d[p]; if (!e || t - o.seen > 4000) { if (e && t - o.seen > 12000) fetch(DB + '/mp/' + room + '/' + p + '.json', { method: 'DELETE' }).catch(() => { }); delete MP.others[p]; } else n++; }
+      for (const p of Object.keys(MP.others)) { const o = MP.others[p], e = d[p]; if (!e || t - o.seen > 4000) { if (e) MP.gone[p] = o.lt; delete MP.others[p]; } else n++; }
       MP.lastN = n; MP.err = 0; label();
     } catch (e) { MP.err = (MP.err || 0) + 1; label(); }
-    polling = false;
   }
-  function label() { const b = document.getElementById('netBtn'); if (b) b.textContent = MP.room && MP.err > 3 ? 'ONLINE: PAS DE RÉSEAU' : MP.room ? 'ONLINE: ' + MP.lastN + ' JOUEUR' + (MP.lastN > 1 ? 'S' : '') : 'ONLINE'; const s = document.getElementById('mpSt'); if (s) s.textContent = MP.room ? 'Salle ' + MP.room.toUpperCase() + ' : ' + MP.lastN + ' joueur' + (MP.lastN > 1 ? 's' : '') + ' (toi inclus)' : 'Pas en ligne.'; const q = document.getElementById('mpQ'); if (q) q.style.display = MP.room ? 'block' : 'none'; }
+  function label() { const b = document.getElementById('netBtn'); if (b) b.textContent = MP.room && (MP.err > 3 || MP.serr > 3) ? 'ONLINE: PAS DE RÉSEAU' : MP.room ? 'ONLINE: ' + MP.lastN + ' JOUEUR' + (MP.lastN > 1 ? 'S' : '') : 'ONLINE'; const s = document.getElementById('mpSt'); if (s) s.textContent = MP.room ? 'Salle ' + MP.room.toUpperCase() + ' : ' + MP.lastN + ' joueur' + (MP.lastN > 1 ? 's' : '') + ' (toi inclus)' : 'Pas en ligne.'; const q = document.getElementById('mpQ'); if (q) q.style.display = MP.room ? 'block' : 'none'; }
   function join(room) {
     room = String(room || '').toLowerCase().replace(/[^a-z0-9]/g, ''); if (room.length < 3 || room.length > 8) { setMsg('Code invalide (3 à 8 lettres/chiffres).'); return; }
     if (MP.room) leave(true);
-    MP.room = room; MP.others = {}; MP.lastN = 1;
+    MP.room = room; MP.others = {}; MP.gone = {}; MP.gdel = {}; MP.serr = 0; MP.lastN = 1;
     try { const g = G(); if (g && !title) g.reset(); } catch (e) { }   // meme depart pour tout le monde : la partie repart de zero
-    send(); poll(); MP.tmr = [setInterval(send, 150), setInterval(poll, 250)]; label(); setMsg('Connecté à la salle ' + room.toUpperCase() + '. Le code à partager : ' + room.toUpperCase()); refresh();
+    send(); poll(); startStream(room); MP.tmr = [setInterval(send, 150), setInterval(poll, 100)]; label(); setMsg('Connecté à la salle ' + room.toUpperCase() + '. Le code à partager : ' + room.toUpperCase()); refresh();
   }
   function leave(silent) {
     if (!MP.room) return; try { fetch(DB + '/mp/' + MP.room + '/' + MP.pid + '.json', { method: 'DELETE', keepalive: true }).catch(() => { }); } catch (e) { }
-    MP.tmr.forEach(clearInterval); MP.tmr = []; MP.room = null; MP.others = {}; MP.lastN = 1; label(); if (!silent) setMsg('Salle quittée.');
+    MP.tmr.forEach(clearInterval); MP.tmr = []; stopStream(); MP.room = null; MP.others = {}; MP.lastN = 1; label(); if (!silent) setMsg('Salle quittée.');
   }
   addEventListener('pagehide', () => { if (MP.room) { try { fetch(DB + '/mp/' + MP.room + '/' + MP.pid + '.json', { method: 'DELETE', keepalive: true }); } catch (e) { } } });
   async function auto() {
@@ -4471,7 +4501,7 @@ const GLB = { url: 'https://catharsis-jeu-default-rtdb.firebaseio.com', best: nu
   document.getElementById('mpX').onclick = () => { box.style.display = 'none'; };
   if (btn) btn.onclick = () => { box.style.display = 'flex'; label(); refresh(); };
   setInterval(refresh, 4000);
-  MP.send = send; MP.ghosts = ghosts; window.MPNET = MP; label();
+  MP.send = send; MP.ghosts = ghosts; MP.streamOk = streamOk; window.MPNET = MP; label();
 })();
 
 /* v152 : un ennemi mort au sol est inerte : plus de degats, et taper dessus fait un impact sourd et mou de cadavre (au lieu du son normal). L'effet visuel (sang) n'est pas touche. Garde ajoutee tout a la fin, sans changer le reste. */
