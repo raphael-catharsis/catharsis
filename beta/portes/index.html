@@ -1214,7 +1214,7 @@ function isRun() { return SPR.on || !!(keys.ShiftLeft || keys.ShiftRight); }
 })();
 function onlineOn() { try { return !!((typeof NET !== 'undefined' && NET.on) || (window.__mpOn && window.__mpOn())); } catch (e) { return false; } }
 const ROOMX = (function () {
-  const S = 900, RW = 1500, BASE = 1000000, NT = 5, DW = 64, DH = 104, EX = 120;
+  const S = 1800, RW = 5100, BLK = 1500, BASE = 1000000, NT = 5, DW = 64, DH = 104, EX = 120;
   const st = { on: false, t: 0, from: 0, x0: 0, cd: 0, busy: false, rel: false, rx: 0, ry: 0, ent: 0, map: false };
   const fade = document.createElement('div'); fade.style.cssText = 'position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:7;transition:opacity .25s'; document.body.appendChild(fade);
   function h(i) { let x = (Math.imul(i, 374761393) + 668265263) | 0; x = Math.imul(x ^ (x >>> 13), 1274126177); return (x ^ (x >>> 16)) >>> 0; }
@@ -1223,7 +1223,7 @@ const ROOMX = (function () {
   function mod(a, m) { return ((a % m) + m) % m; }
   /* ---- labyrinthe : grille infinie de salles (x,y), tout est calcule par formule fixe ---- */
   const DIRS = ['O', 'N', 'E', 'S'], DVX = { O: -1, N: 0, E: 1, S: 0 }, DVY = { O: 0, N: -1, E: 0, S: 1 }, OPP = { O: 'E', E: 'O', N: 'S', S: 'N' };
-  const SLOT = { O: 200, N: 560, E: 940, S: 1300 };
+  const SLOT = { O: 300, N: 1800, E: 3300, S: 4800 };
   const ITEMS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(n => ['Objet ' + n, '#9fd6ee']);   // PLACEHOLDERS : la liste reelle sera fournie par Raphael
   function spiral(x, y) { const k = Math.max(Math.abs(x), Math.abs(y)); if (!k) return 1; const m = (2 * k - 1) * (2 * k - 1); if (x === k && y > -k) return m + y + k; if (y === k) return m + 2 * k + (k - x); if (x === -k) return m + 4 * k + (k - y); return m + 6 * k + x + k; }
   function isEntry(x, y) { return y === 0 && mod(x, 3) === 0; }
@@ -1235,7 +1235,7 @@ const ROOMX = (function () {
   }
   function info(x, y) {
     const k = x + ',' + y, doors = {}; for (const d of DIRS) doors[d] = edge(x, y, d);
-    const hi = hs(k + 'i'), item = (hi % 100 < 24 && !isEntry(x, y)) ? { type: hs(k + 't') % ITEMS.length, x: [380, 750, 1120][hi % 3] } : null;
+    const hi = hs(k + 'i'), item = (hi % 100 < 24 && !isEntry(x, y)) ? { type: hs(k + 't') % ITEMS.length, x: [1050, 2550, 4050][hi % 3] } : null;
     return { x, y, k, n: spiral(x, y), theme: hs(k + 'd') % NT, hue: hs(k + 'h') % 360, doors, item, entry: isEntry(x, y) };
   }
   let seen = {}, got = {};
@@ -1334,7 +1334,7 @@ const ROOMX = (function () {
     const x0 = st.x0, x1 = x0 + RW, wb = GROUND_TOP - 30, I = info(st.rx, st.ry), pxn = g_px();
     c.fillStyle = '#000'; fr(c, camX - 2, -TOPX, camX + viewW + 2, VIEW_H + 40);
     const ax = Math.max(camX - 2, x0), bx = Math.min(camX + viewW + 2, x1); if (bx <= ax) return;
-    c.save(); c.beginPath(); c.rect(ax, -TOPX, bx - ax, VIEW_H + TOPX + 40); c.clip(); themeBg(c, st.t, x0, ax, bx); c.fillStyle = 'hsla(' + I.hue + ',60%,50%,.13)'; fr(c, ax, -TOPX, bx, VIEW_H + 40); c.restore();
+    c.save(); c.beginPath(); c.rect(ax, -TOPX, bx - ax, VIEW_H + TOPX + 40); c.clip(); for (let q = 0; q * BLK < RW; q++) { const xb = x0 + q * BLK, a2 = Math.max(ax, xb), b2 = Math.min(bx, xb + BLK); if (b2 <= a2) continue; c.save(); c.beginPath(); c.rect(a2, -TOPX, b2 - a2, VIEW_H + TOPX + 40); c.clip(); themeBg(c, st.t, xb, a2, b2); c.restore(); } c.fillStyle = 'hsla(' + I.hue + ',60%,50%,.13)'; fr(c, ax, -TOPX, bx, VIEW_H + 40); c.restore();
     c.fillStyle = 'rgba(0,0,0,.33)'; fr(c, ax, wb, bx, wb + 3);
     for (const d of DIRS) { const dx = x0 + SLOT[d]; if (d === 'S' && I.entry) { door(c, dx, Math.abs(pxn - dx) < 90, 'MONDE'); continue; } if (I.doors[d]) door(c, dx, Math.abs(pxn - dx) < 90, d + ' ' + spiral(I.x + DVX[d], I.y + DVY[d])); }
     c.fillStyle = 'rgba(255,255,255,.9)'; c.font = 'bold 13px sans-serif'; c.textAlign = 'left'; c.fillText('SALLE ' + I.n + ' \u00B7 ' + NAMES[st.t], x0 + 14, 18);
@@ -1342,7 +1342,7 @@ const ROOMX = (function () {
   }
   function go(g, fn) { st.busy = true; fade.style.opacity = '1'; setTimeout(() => { try { fn(); } catch (e) { } fade.style.opacity = '0'; st.busy = false; st.cd = 0.8; st.rel = true; }, 270); }
   function clearFoes(g) { g.enemies.length = 0; g.bullets.length = 0; }
-  function enter(g, x, y, fromDir) { const I = info(x, y); st.rx = x; st.ry = y; st.t = I.theme; st.x0 = BASE + st.t * 5000; st.on = true; seen[I.k] = 1; save(); clearFoes(g); const p = g.player; p.x = st.x0 + SLOT[fromDir]; p.y = GROUND_TOP + 40; p.knockVx = 0; p.facing = 1; }
+  function enter(g, x, y, fromDir) { const I = info(x, y); st.rx = x; st.ry = y; st.t = I.theme; st.x0 = BASE + st.t * 6000; st.on = true; seen[I.k] = 1; save(); clearFoes(g); const p = g.player; p.x = st.x0 + SLOT[fromDir]; p.y = GROUND_TOP + 40; p.knockVx = 0; p.facing = 1; }
   function toWorld() { if (!_g || !st.on) return; const g = _g; go(g, () => { st.on = false; clearFoes(g); g.player.x = st.from; g.player.y = GROUND_TOP + 40; g.player.knockVx = 0; }); }
   return {
     on: () => st.on, doorX, themeOf, NAMES, st, info, spiral, DIRS, SLOT, ITEMS, got, edge,
@@ -1486,7 +1486,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v168-portes';
+const VERSION = 'v169-portes';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
