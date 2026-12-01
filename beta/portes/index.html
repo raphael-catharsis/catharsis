@@ -530,9 +530,9 @@ class Game {
       }
     }
   }
-  chaos() { return Math.max(0, Math.min(1.6, (this.player.x - 200) / 5000)); }
+  chaos() { return Math.max(0, Math.min(1.6, __dist(this.player) / 5000)); }
   speedMul() { return (1 + Math.min(0.5, this.level() * 0.03)) * (0.6 + 0.4 * (this.aggr || 1)); }
-  level() { return Math.abs(this.player.x - 200) / 500 + this.time / 45; }
+  level() { return Math.abs(__dist(this.player)) / 500 + this.time / 45; }
   say(e, cat, chance) { if (e.dead()) return; if (this.violenceT > 0 && (cat === 'greet' || cat === 'calm')) return; if ((chance === undefined ? 1 : chance) < rnd()) return; if (this.enemies.filter(z => z.say && z.say.t > 0).length >= 5) return; { const tx = lineOf(cat); e.say = { txt: tx, t: sayDur(tx), cat }; } }
   provoke(e, dir, k) {
     k = k || 1; e.talk = false; this.violenceT = 45; this.say(e, 'hit', 0.8);
@@ -1212,6 +1212,7 @@ function isRun() { return SPR.on || !!(keys.ShiftLeft || keys.ShiftRight); }
   b.style.cssText = 'position:fixed;right:calc(2.6vw + 196px);bottom:24%;z-index:5;width:86px;height:46px;font:bold 13px sans-serif;color:#fff;border:2px solid #fff;border-radius:12px;background:rgba(0,110,125,.9);touch-action:none;padding:0';
   document.body.appendChild(b); b.addEventListener('contextmenu', e => e.preventDefault());
 })();
+window.__dist = p => (window.ROOMX && ROOMX.on()) ? 0 : p.x - 200;   // distance parcourue : les salles sont a x=1 000 000, ne doivent pas fausser chaos/vitesse/XP
 function onlineOn() { try { return !!((typeof NET !== 'undefined' && NET.on) || (window.__mpOn && window.__mpOn())); } catch (e) { return false; } }
 const ROOMX = (function () {
   const S = 1800, RW = 5100, BLK = 1500, BASE = 1000000, NT = 5, DW = 64, DH = 104, EX = 120;
@@ -1400,6 +1401,7 @@ const ROOMX = (function () {
     tick(g, dt) {
       if (st.cd > 0) st.cd -= dt;
       const p = g.player; _g = g; refreshUi(); if (st.on) { if (g.bottles) g.bottles.length = 0; if (g.foods) g.foods.length = 0; }
+      if (title) { st.rx = 0; st.ry = 0; st.x0 = BASE; st.map = false; ov.style.display = 'none'; st.start = true; }   // ecran titre : on part toujours de la salle 0
       if (st.start) { st.start = false; p.x = st.x0 + 900; p.y = 300; p.knockVx = 0; seen['0,0'] = 1; save(); }
       if (onlineOn() && (st.rx || st.ry)) { st.rx = 0; st.ry = 0; st.x0 = BASE; p.x = st.x0 + 900; p.y = 300; p.knockVx = 0; }
       if (st.on) {
@@ -1531,7 +1533,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v175-portes';
+const VERSION = 'v176-portes';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1908,7 +1910,7 @@ function frame0(now) {
     if (RAGEV > 0.35 && !RAGE_BLOOD) { RAGE_BLOOD = true; RAGE_PREV = BLOOD_HEX; setBloodColor('#ff6a00'); } else if (RAGEV < 0.15 && RAGE_BLOOD) { RAGE_BLOOD = false; setBloodColor(RAGE_PREV || '#c4001a'); } }
   const zm = store.get('zoom', 0.8); TOPX = VIEW_H * (1 / zm - 1) + 10; const s0 = H / VIEW_H, s = s0 * zm, viewW = W / s, camX = ROOMX.cam(game.player.x - viewW / 2, viewW), oy = H - VIEW_H * s;
   if (doom) drawDoom(c, W, H, camX, viewW, zm); else { c.save(); c.translate(0, oy); c.scale(s, s); c.translate(-camX, 0); drawWorld(c, game, camX, viewW); c.restore(); drawHud(c, game, W, H, s0); }
-  { const dist = Math.abs(game.player.x - 200); const fl = false ? Math.max(0, Math.min(1, (dist - 1500) / 9000)) : 0; STROBE = fl;
+  { const dist = Math.abs(__dist(game.player)); const fl = false ? Math.max(0, Math.min(1, (dist - 1500) / 9000)) : 0; STROBE = fl;
     if (fl > 0.01) { const t = performance.now(), hue = (t / (fl > 0.8 ? 40 : 600 - 500 * fl)) % 360; c.save(); c.globalCompositeOperation = 'color'; c.fillStyle = `hsla(${fl > 0.8 && ((t / 60) | 0) % 2 ? (hue + 180) % 360 : hue},100%,50%,${0.15 + 0.5 * fl})`;   /* mode 'color' : change la teinte sans toucher a la luminosite */ c.fillRect(0, 0, W, H); c.restore(); } }
   if (false) {   // cycle jour / nuit : 4 min, jour plus long que la nuit, teinte bleue sombre la nuit
     const ph = ((game.time || 0) % 240) / 240, d = Math.max(0, Math.min(1, 1.5 * (0.5 - 0.5 * Math.cos(6.2832 * ph)) - 0.25));
@@ -2949,13 +2951,13 @@ function bladeSound() {
 // ---- v90 : progression de run: ennemis plus gros/agressifs, tokens gardes a la mort, XP persistante ----
 const END_X = 6000;
 function uPrice(d) { return Math.max(1, Math.ceil(d.unlock * (1 - Math.min(0.5, store.get('xp', 0) / 1000)))); }
-function runProg(g) { const x = g && g.player ? Math.max(0, g.player.x - 200) : 0; return Math.max(0, Math.min(1, (x / END_X) * 0.6 + ((g && g.kills) || 0) / 150 * 0.4)); }
+function runProg(g) { const x = g && g.player ? Math.max(0, __dist(g.player)) : 0; return Math.max(0, Math.min(1, (x / END_X) * 0.6 + ((g && g.kills) || 0) / 150 * 0.4)); }
 FREN.maxX = 0; FREN.endHit = false; FREN.dead = false;
 {
   const upd2 = Game.prototype.update, rs = Game.prototype.reset, sm2 = Game.prototype.speedMul, ch2 = Game.prototype.chaos;
   Game.prototype.update = function (dt) {
     const r = upd2.call(this, dt); if (NET.on && NET.role === 'guest') return r;
-    FREN.maxX = Math.max(FREN.maxX, this.player.x - 200);
+    FREN.maxX = Math.max(FREN.maxX, __dist(this.player));
     if (!FREN.endHit && FREN.maxX >= END_X) { FREN.endHit = true; this.notice = 'FIN DU PARCOURS ATTEINTE : XP x3 a ta mort'; this.noticeT = 4; }
     if (this.gameOver && !FREN.dead) { FREN.dead = true; const xp = Math.floor(FREN.maxX / 100 + (this.kills || 0) / 5) * (FREN.endHit ? 3 : 1), tot = store.get('xp', 0) + xp; store.set('xp', tot); toast('XP +' + xp + ' (total ' + tot + '). Tokens gardes.'); }
     return r;
@@ -5152,11 +5154,4 @@ function drawPops(c, g) {
       const dx = bx ? (q.u - 0.5) * bx.w : (Math.random() - 0.5) * 8, k = q ? Math.min(3, q.n) : 1;
       for (let i = 0; i < k; i++) e.spots.push({ dx: dx + (Math.random() - 0.5) * 2, dz: dz + (Math.random() - 0.5) * 2, type: 'r', t: now, born: now + i * 0.12, r: 2.4 });
       if (e.spots.length > 400) e.spots.splice(0, e.spots.length - 400);
-      for (let i = 0; i < 3 && this.drops.length < 900 * PERF.q + 100; i++) this.drops.push({ x: e.x, y: e.y, z: e.z + dz, vx: dir * (60 + Math.random() * 140), vy: (Math.random() - 0.5) * 50, vz: 30 + Math.random() * 100, r: 1.5 + Math.random() * 1.5, color: 0 });
-    } catch (x) { try { return old.apply(this, arguments); } catch (y) { } }
-  };
-})();
-
-
-
-</script></body></html>
+      for (let i = 0; i < 3 && this.drops.length < 900 * PERF.q + 100; i++) this.drops.push({ x: e.x, y: e.y, z: e.z + dz, vx: dir * (60 + Math.random() * 140), vy: (Math.random() - 0.5) * 50, vz: 30 + Math.random() * 100, r: 1.5 + Math.random() * 1.5, color: 0 })
