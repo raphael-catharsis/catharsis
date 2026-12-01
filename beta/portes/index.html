@@ -1225,6 +1225,7 @@ const ROOMX = (function () {
   const DIRS = ['O', 'N', 'E', 'S'], DVX = { O: -1, N: 0, E: 1, S: 0 }, DVY = { O: 0, N: -1, E: 0, S: 1 }, OPP = { O: 'E', E: 'O', N: 'S', S: 'N' };
   const SLOT = { O: 300, N: 1800, E: 3300, S: 4800 };
   const ITEMS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(n => ['Objet ' + n, '#9fd6ee']);   // PLACEHOLDERS : la liste reelle sera fournie par Raphael
+  function rname(x, y) { const k = spiral(x, y) - 1, g = Math.floor(k / 27), r = k % 27; return String(g) + (r ? String.fromCharCode(64 + r) : ''); }
   function spiral(x, y) { const k = Math.max(Math.abs(x), Math.abs(y)); if (!k) return 1; const m = (2 * k - 1) * (2 * k - 1); if (x === k && y > -k) return m + y + k; if (y === k) return m + 2 * k + (k - x); if (x === -k) return m + 4 * k + (k - y); return m + 6 * k + x + k; }
   function isEntry(x, y) { return y === 0 && mod(x, 3) === 0; }
   function edge(x, y, d) {
@@ -1247,16 +1248,14 @@ const ROOMX = (function () {
   const NAMES = ['CUISINE', 'CAVE', 'SALLE DE BAIN', 'BOITE DE NUIT', 'JARDIN'];
   function door(c, x, near, label) {
     const yb = GROUND_TOP - 30, y0 = yb - DH;
-    c.fillStyle = '#2a2a2a'; fr(c, x - DW / 2 - 3, y0 - 3, x + DW / 2 + 3, yb); c.fillStyle = '#050505'; fr(c, x - DW / 2, y0, x + DW / 2, yb);
-    c.fillStyle = 'rgba(255,255,255,.06)'; fr(c, x - DW / 2, y0, x - DW / 2 + 3, yb); c.fillStyle = '#5a5a5a'; c.beginPath(); c.arc(x + DW / 2 - 9, yb - DH * 0.45, 3, 0, 7); c.fill();
-    c.fillStyle = 'rgba(0,0,0,.35)'; fr(c, x - DW / 2 - 6, yb, x + DW / 2 + 6, yb + 4);
-    if (label) { c.font = 'bold 14px sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.85)'; c.strokeText(label, x, y0 - 8); c.fillStyle = '#fff'; c.fillText(label, x, y0 - 8); }
-    if (near) { c.fillStyle = '#fff'; c.font = 'bold 14px sans-serif'; c.textAlign = 'center'; c.fillText('\u25B2', x, y0 - 26); }
+    c.fillStyle = '#000'; fr(c, x - DW / 2, y0, x + DW / 2, yb);
+    if (label) { c.font = 'bold 14px sans-serif'; c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,.9)'; c.strokeText(label, x, y0 - 8); c.fillStyle = '#fff'; c.fillText(label, x, y0 - 8); }
+    if (near) { c.fillStyle = '#000'; c.font = 'bold 14px sans-serif'; c.textAlign = 'center'; c.strokeStyle = '#fff'; c.lineWidth = 3; c.strokeText('\u25B2', x, y0 - 26); c.fillText('\u25B2', x, y0 - 26); }
   }
   function drawDoors(c, g, camX, viewW) {
     if (onlineOn()) return;   // en ligne : pas de portes (synchro)
     const px = g.player.x; const a = Math.floor((camX - 90) / S), z = Math.floor((camX + viewW + 90) / S);
-    for (let i = a; i <= z; i++) { const x = doorX(i); if (x > camX - 60 && x < camX + viewW + 60) door(c, x, Math.abs(px - x) < 90 && g.player.y < GROUND_TOP + 40, wlabel(i)); }
+    for (let i = a; i <= z; i++) { const x = doorX(i); if (x > camX - 60 && x < camX + viewW + 60) door(c, x, Math.abs(px - x) < 90 && g.player.y < GROUND_TOP + 40, rname(3 * i, 0)); }
   }
   function tile(c, x0, x1, y0, y1, w, hh, c1, c2) { for (let y = y0, j = 0; y < y1; y += hh, j++) for (let x = Math.floor(x0 / w) * w, i = 0; x < x1; x += w, i++) { c.fillStyle = ((i + j) & 1) ? c1 : c2; fr(c, x, y, x + w, y + hh); } }
   function themeBg(c, t, x0, ax, bx, yw) {   // ax..bx : zone visible dans la piece ; yw : sol / mur
@@ -1296,7 +1295,7 @@ const ROOMX = (function () {
     }
   }
   /* ---- interface : compteur, carte, message ---- */
-  const hud = document.createElement('div'); hud.style.cssText = 'position:fixed;left:74px;top:72px;z-index:6;color:#fff;font:bold 13px sans-serif;text-shadow:0 0 3px #000,0 0 3px #000;display:none;pointer-events:none;white-space:nowrap'; document.body.appendChild(hud);
+  const hud = document.createElement('div'); hud.style.cssText = 'position:fixed;left:74px;top:72px;font-size:16px;z-index:6;color:#fff;font:bold 13px sans-serif;text-shadow:0 0 3px #000,0 0 3px #000;display:none;pointer-events:none;white-space:nowrap'; document.body.appendChild(hud);
   const toast = document.createElement('div'); toast.style.cssText = 'position:fixed;left:50%;top:26%;transform:translateX(-50%);z-index:8;color:#fff;background:rgba(0,0,0,.7);border:2px solid #fff;border-radius:10px;padding:8px 14px;font:bold 15px sans-serif;display:none;pointer-events:none'; document.body.appendChild(toast);
   let toastT = 0; function say(t) { toast.textContent = t; toast.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => { toast.style.display = 'none'; }, 2200); }
   const mb = document.createElement('button'); mb.id = 'mapBtn'; mb.textContent = 'MAP'; mb.style.cssText = 'position:fixed;left:8px;top:64px;z-index:5;width:60px;height:38px;font:bold 13px sans-serif;color:#fff;border:2px solid #fff;border-radius:10px;background:rgba(40,40,90,.9);display:none;padding:0;touch-action:manipulation'; document.body.appendChild(mb);
@@ -1308,36 +1307,37 @@ const ROOMX = (function () {
   function drawMap() {
     const W = Math.max(200, innerWidth - 210), H = innerHeight; mc.width = W; mc.height = H; mc.style.width = W + 'px'; mc.style.height = H + 'px';
     const c = mc.getContext('2d'), cs = 46, cx = W / 2, cy = H / 2; c.clearRect(0, 0, W, H);
-    const R = Math.ceil(Math.max(W, H) / cs / 2) + 1, nb = {};
+    const R = Math.ceil(Math.max(W, H) / cs / 2) + 1;
     const pos = (x, y) => [cx + (x - st.rx) * cs, cy + (y - st.ry) * cs];
-    const list = []; for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { const x = st.rx + dx, y = st.ry + dy; if (seen[x + ',' + y]) list.push([x, y]); }
-    c.lineWidth = 3; c.strokeStyle = '#6a7aa0';
-    for (const [x, y] of list) { const I = info(x, y), [px, py] = pos(x, y); for (const d of DIRS) if (I.doors[d]) { const nx = x + DVX[d], ny = y + DVY[d]; nb[nx + ',' + ny] = [nx, ny]; const [qx, qy] = pos(nx, ny); c.beginPath(); c.moveTo(px, py); c.lineTo(qx, qy); c.stroke(); } if (I.entry) { c.fillStyle = '#6a7aa0'; c.fillRect(px - 5, py + cs / 2 - 8, 10, 8); } }
+    c.lineWidth = 3;
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { const x = st.rx + dx, y = st.ry + dy, I = info(x, y), [px, py] = pos(x, y); c.strokeStyle = seen[I.k] ? '#4f78d8' : '#6a6a6a'; for (const d of ['E', 'S']) if (I.doors[d]) { const [qx, qy] = pos(x + DVX[d], y + DVY[d]); c.beginPath(); c.moveTo(px, py); c.lineTo(qx, qy); c.stroke(); } }
     c.textAlign = 'center'; c.font = 'bold 12px sans-serif';
-    for (const k in nb) if (!seen[k]) { const [x, y] = nb[k], [px, py] = pos(x, y); c.fillStyle = '#222'; c.strokeStyle = '#6a7aa0'; c.lineWidth = 2; c.fillRect(px - 15, py - 15, 30, 30); c.strokeRect(px - 15, py - 15, 30, 30); c.fillStyle = '#8a93b0'; c.fillText(String(spiral(x, y)), px, py + 4); }
-    for (const [x, y] of list) { const I = info(x, y), [px, py] = pos(x, y), cur = (x === st.rx && y === st.ry); c.fillStyle = cur ? '#fff' : '#2c4f7c'; c.fillRect(px - 17, py - 17, 34, 34); c.strokeStyle = I.entry ? '#9fe0a0' : '#aab'; c.lineWidth = 2; c.strokeRect(px - 17, py - 17, 34, 34); c.fillStyle = cur ? '#000' : '#fff'; c.fillText(String(I.n), px, py + 4); if (got[x + ',' + y] !== undefined) { c.fillStyle = ITEMS[got[x + ',' + y]][1]; c.beginPath(); c.arc(px + 13, py - 13, 5, 0, 7); c.fill(); c.strokeStyle = '#000'; c.lineWidth = 1; c.stroke(); } }
-    side.innerHTML = ''; const t = document.createElement('div'); t.style.cssText = 'margin-bottom:8px;font-size:14px'; t.textContent = 'CARTE \u00B7 salle ' + info(st.rx, st.ry).n; side.appendChild(t);
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+      const x = st.rx + dx, y = st.ry + dy, I = info(x, y), [px, py] = pos(x, y), cur = (dx === 0 && dy === 0), sn = !!seen[I.k];
+      c.fillStyle = cur ? '#fff' : (sn ? '#17408f' : '#4a4a4a'); c.fillRect(px - 19, py - 17, 38, 34); c.strokeStyle = I.entry ? '#9fe0a0' : (sn ? '#7fa0ee' : '#777'); c.lineWidth = 2; c.strokeRect(px - 19, py - 17, 38, 34);
+      c.fillStyle = cur ? '#000' : (sn ? '#fff' : '#b0b0b0'); c.fillText(rname(x, y), px, py + 4);
+      if (got[I.k] !== undefined) { c.fillStyle = ITEMS[got[I.k]][1]; c.beginPath(); c.arc(px + 15, py - 13, 5, 0, 7); c.fill(); c.strokeStyle = '#000'; c.lineWidth = 1; c.stroke(); }
+    }
+    side.innerHTML = ''; const t = document.createElement('div'); t.style.cssText = 'margin-bottom:8px;font-size:14px'; t.textContent = 'CARTE \u00B7 salle ' + rname(st.rx, st.ry); side.appendChild(t);
     side.appendChild(mkb('FERMER', closeMap)); side.appendChild(mkb('SORTIR AU MONDE', () => { closeMap(); toWorld(); }));
     const o = document.createElement('div'); o.style.cssText = 'margin-top:6px;line-height:1.5'; o.textContent = 'OBJETS ' + nTypes() + '/' + ITEMS.length; side.appendChild(o);
     const tt = {}; for (const k in got) tt[got[k]] = (tt[got[k]] || 0) + 1;
     ITEMS.forEach((it, i) => { const r = document.createElement('div'); r.style.cssText = 'font-weight:normal;font-size:12px'; r.textContent = (tt[i] ? '\u25CF ' + it[0] + (tt[i] > 1 ? ' x' + tt[i] : '') : '\u25CB ???'); if (tt[i]) r.style.color = '#fff'; else r.style.color = '#778'; side.appendChild(r); });
-    const l = document.createElement('div'); l.style.cssText = 'margin-top:8px;font-weight:normal;font-size:11px;color:#99a'; l.textContent = 'Les numeros sont fixes. N/E/S/O = direction de la porte.'; side.appendChild(l);
+    const l = document.createElement('div'); l.style.cssText = 'margin-top:8px;font-weight:normal;font-size:11px;color:#99a'; l.textContent = 'Les noms sont fixes. Bleu fonce = salle visitee. N/E/S/O = direction de la porte.'; side.appendChild(l);
   }
   function openMap() { if (!st.on || st.busy) return; st.map = true; ov.style.display = 'block'; drawMap(); }
   function closeMap() { st.map = false; ov.style.display = 'none'; }
   mb.addEventListener('click', openMap); mb.addEventListener('contextmenu', e => e.preventDefault());
   window.addEventListener('keydown', e => { if (e.code === 'KeyM' && st.on) { st.map ? closeMap() : openMap(); } else if (e.code === 'Escape' && st.map) closeMap(); });
-  function refreshUi() { mb.style.display = st.on && !st.map ? 'block' : 'none'; hud.style.display = st.on ? 'block' : 'none'; if (st.on) hud.textContent = 'SALLE ' + info(st.rx, st.ry).n + '   \u00B7   OBJETS ' + nTypes() + '/' + ITEMS.length; }
+  function refreshUi() { mb.style.display = st.on && !st.map ? 'block' : 'none'; hud.style.display = st.on ? 'block' : 'none'; if (st.on) hud.textContent = 'SALLE ' + rname(st.rx, st.ry) + '   \u00B7   OBJETS ' + nTypes() + '/' + ITEMS.length; }
   let _g = null; function g_px() { return _g ? _g.player.x : 0; }
   function itemHere() { const I = info(st.rx, st.ry); return (I.item && got[I.k] === undefined) ? I.item : null; }
   function roomBg(c, camX, viewW) {
     const x0 = st.x0, x1 = x0 + RW, wb = GROUND_TOP - 30, I = info(st.rx, st.ry), pxn = g_px();
     c.fillStyle = '#000'; fr(c, camX - 2, -TOPX, camX + viewW + 2, VIEW_H + 40);
     const ax = Math.max(camX - 2, x0), bx = Math.min(camX + viewW + 2, x1); if (bx <= ax) return;
-    c.save(); c.beginPath(); c.rect(ax, -TOPX, bx - ax, VIEW_H + TOPX + 40); c.clip(); for (let q = 0; q * BLK < RW; q++) { const xb = x0 + q * BLK, a2 = Math.max(ax, xb), b2 = Math.min(bx, xb + BLK); if (b2 <= a2) continue; c.save(); c.beginPath(); c.rect(a2, -TOPX, b2 - a2, VIEW_H + TOPX + 40); c.clip(); themeBg(c, st.t, xb, a2, b2); c.restore(); } c.fillStyle = 'hsla(' + I.hue + ',60%,50%,.13)'; fr(c, ax, -TOPX, bx, VIEW_H + 40); c.restore();
-    c.fillStyle = 'rgba(0,0,0,.33)'; fr(c, ax, wb, bx, wb + 3);
-    for (const d of DIRS) { const dx = x0 + SLOT[d]; if (d === 'S' && I.entry) { door(c, dx, Math.abs(pxn - dx) < 90, 'MONDE'); continue; } if (I.doors[d]) door(c, dx, Math.abs(pxn - dx) < 90, d + ' ' + spiral(I.x + DVX[d], I.y + DVY[d])); }
-    c.fillStyle = 'rgba(255,255,255,.9)'; c.font = 'bold 13px sans-serif'; c.textAlign = 'left'; c.fillText('SALLE ' + I.n + ' \u00B7 ' + NAMES[st.t], x0 + 14, 18);
+    c.fillStyle = '#fff'; fr(c, ax, -TOPX, bx, VIEW_H + 40); c.fillStyle = '#000'; fr(c, ax, wb - 2, bx, wb + 1);
+    for (const d of DIRS) { const dx = x0 + SLOT[d]; if (d === 'S' && I.entry) { door(c, dx, Math.abs(pxn - dx) < 90, 'MONDE'); continue; } if (I.doors[d]) door(c, dx, Math.abs(pxn - dx) < 90, d + ' ' + rname(I.x + DVX[d], I.y + DVY[d])); }
     const it = itemHere(); if (it) { const ix = x0 + it.x, iy = 255 + Math.sin(performance.now() / 300) * 4; c.fillStyle = 'rgba(0,0,0,.3)'; ell(c, ix - 12, 292, ix + 12, 298); c.fillStyle = ITEMS[it.type][1]; c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.arc(ix, iy, 12, 0, 7); c.fill(); c.stroke(); c.fillStyle = '#000'; c.font = 'bold 11px sans-serif'; c.textAlign = 'center'; c.fillText('?', ix, iy + 4); }
   }
   function go(g, fn) { st.busy = true; fade.style.opacity = '1'; setTimeout(() => { try { fn(); } catch (e) { } fade.style.opacity = '0'; st.busy = false; st.cd = 0.8; st.rel = true; }, 270); }
@@ -1345,7 +1345,7 @@ const ROOMX = (function () {
   function enter(g, x, y, fromDir) { const I = info(x, y); st.rx = x; st.ry = y; st.t = I.theme; st.x0 = BASE + st.t * 6000; st.on = true; seen[I.k] = 1; save(); clearFoes(g); const p = g.player; p.x = st.x0 + SLOT[fromDir]; p.y = GROUND_TOP + 40; p.knockVx = 0; p.facing = 1; }
   function toWorld() { if (!_g || !st.on) return; const g = _g; go(g, () => { st.on = false; clearFoes(g); g.player.x = st.from; g.player.y = GROUND_TOP + 40; g.player.knockVx = 0; }); }
   return {
-    on: () => st.on, doorX, themeOf, NAMES, st, info, spiral, DIRS, SLOT, ITEMS, got, edge,
+    on: () => st.on, rname, doorX, themeOf, NAMES, st, info, spiral, DIRS, SLOT, ITEMS, got, edge,
     off() { st.on = false; st.busy = false; st.rel = false; st.map = false; ov.style.display = 'none'; fade.style.opacity = '0'; refreshUi(); },
     drawDoors, roomBg,
     cam(cx, viewW) { if (!st.on) return cx; const x0 = st.x0, x1 = x0 + RW; if (viewW >= RW) return x0 + RW / 2 - viewW / 2; return Math.max(x0, Math.min(x1 - viewW, cx)); },
@@ -1486,7 +1486,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v169-portes';
+const VERSION = 'v170-portes';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
