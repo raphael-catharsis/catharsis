@@ -1334,6 +1334,7 @@ const ROOMX = (function () {
   function itemHere() { const I = info(st.rx, st.ry); return (I.item && got[I.k] === undefined) ? I.item : null; }
   function roomBg(c, camX, viewW) {
     const x0 = st.x0, x1 = x0 + RW, wb = GROUND_TOP - 30, I = info(st.rx, st.ry), pxn = g_px();
+    if (_g && _g.bottles) _g.bottles.length = 0; if (_g && _g.foods) _g.foods.length = 0;
     c.fillStyle = '#000'; fr(c, camX - 2, -TOPX, camX + viewW + 2, VIEW_H + 40);
     const ax = Math.max(camX - 2, x0), bx = Math.min(camX + viewW + 2, x1); if (bx <= ax) return;
     c.fillStyle = '#fff'; fr(c, ax, -TOPX, bx, VIEW_H + 40); c.fillStyle = '#000'; fr(c, ax, wb - 2, bx, wb + 1);
@@ -1351,7 +1352,7 @@ const ROOMX = (function () {
     cam(cx, viewW) { if (!st.on) return cx; const x0 = st.x0, x1 = x0 + RW; if (viewW >= RW) return x0 + RW / 2 - viewW / 2; return Math.max(x0, Math.min(x1 - viewW, cx)); },
     tick(g, dt) {
       if (st.cd > 0) st.cd -= dt;
-      const p = g.player; _g = g; refreshUi();
+      const p = g.player; _g = g; refreshUi(); if (st.on) { if (g.bottles) g.bottles.length = 0; if (g.foods) g.foods.length = 0; }
       if (st.on && (onlineOn() || g.gameOver)) { if (!g.gameOver) { p.x = st.from; p.y = GROUND_TOP + 40; p.knockVx = 0; } this.off(); return; }
       if (st.on) {
         p.x = Math.max(st.x0 + 30, Math.min(st.x0 + RW - 30, p.x));
@@ -1486,7 +1487,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v170-portes';
+const VERSION = 'v171-portes';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
