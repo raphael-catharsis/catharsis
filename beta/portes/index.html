@@ -5154,4 +5154,11 @@ function drawPops(c, g) {
       const dx = bx ? (q.u - 0.5) * bx.w : (Math.random() - 0.5) * 8, k = q ? Math.min(3, q.n) : 1;
       for (let i = 0; i < k; i++) e.spots.push({ dx: dx + (Math.random() - 0.5) * 2, dz: dz + (Math.random() - 0.5) * 2, type: 'r', t: now, born: now + i * 0.12, r: 2.4 });
       if (e.spots.length > 400) e.spots.splice(0, e.spots.length - 400);
-      for (let i = 0; i < 3 && this.drops.length < 900 * PERF.q + 100; i++) this.drops.push({ x: e.x, y: e.y, z: e.z + dz, vx: dir * (60 + Math.random() * 140), vy: (Math.random() - 0.5) * 50, vz: 30 + Math.random() * 100, r: 1.5 + Math.random() * 1.5, color: 0 })
+      for (let i = 0; i < 3 && this.drops.length < 900 * PERF.q + 100; i++) this.drops.push({ x: e.x, y: e.y, z: e.z + dz, vx: dir * (60 + Math.random() * 140), vy: (Math.random() - 0.5) * 50, vz: 30 + Math.random() * 100, r: 1.5 + Math.random() * 1.5, color: 0 });
+    } catch (x) { try { return old.apply(this, arguments); } catch (y) { } }
+  };
+})();
+
+
+
+</script></body></html>
