@@ -1243,6 +1243,50 @@ const ROOMX = (function () {
     const hi = hs(k + 'i'), item = (hi % 100 < 24 && !(x === 0 && y === 0)) ? { type: hs(k + 't') % ITEMS.length, x: [1050, 2550, 4050][hi % 3] } : null;
     return { x, y, k, n: spiral(x, y), theme: hs(k + 'd') % NT, hue: hs(k + 'h') % 360, doors, item, entry: isEntry(x, y) };
   }
+
+  /* ---- sols : textures generees en code, une par salle (fixe selon le nom de la salle) ---- */
+  const FLOORS = ['bois', 'carrelage', 'moquette', 'herbe', 'damier', 'pierre', 'sable', 'beton'], fcache = {};
+  function rngOf(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  function floorOf(name) { return { type: hs(name + 'F') % FLOORS.length, v: hs(name + 'V') % 360, l: hs(name + 'L') % 3 }; }
+  function floorPat(c, type, v, l) {
+    const key = type + ':' + v + ':' + l; if (fcache[key]) return fcache[key];
+    const W = type === 0 ? 192 : type === 5 ? 192 : type === 3 ? 96 : 64, H = type === 0 ? 64 : type === 5 ? 96 : type === 3 ? 48 : 64;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'), R = rngOf(hs(key));
+    const L = [0, 6, -7][l];
+    if (type === 0) {   // bois : planches
+      const hue = 18 + (v % 24), sat = 40 + (v % 20);
+      for (let r = 0; r < 4; r++) { const off = (r % 2) * 48; for (let k = -1; k < 4; k++) { const x = k * 96 - off + (r * 37 % 20); g.fillStyle = 'hsl(' + (hue + R() * 6) + ',' + sat + '%,' + (38 + L + R() * 12) + '%)'; g.fillRect(x, r * 16, 96, 16); g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = 1; for (let q = 0; q < 3; q++) { const y = r * 16 + 3 + R() * 10; g.beginPath(); g.moveTo(x + R() * 20, y); g.lineTo(x + 40 + R() * 56, y + R() * 2 - 1); g.stroke(); } g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(x, r * 16, 1, 16); } g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(0, r * 16, W, 1); }
+    } else if (type === 1) {   // carrelage
+      const hue = v, sat = 25 + (v % 30), base = 62 + L;
+      for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) { g.fillStyle = 'hsl(' + hue + ',' + sat + '%,' + (base + R() * 6) + '%)'; g.fillRect(i * 32, j * 32, 32, 32); g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(i * 32 + 2, j * 32 + 2, 28, 2); }
+      g.fillStyle = 'rgba(60,60,60,.55)'; for (let k = 0; k < 2; k++) { g.fillRect(k * 32, 0, 1.5, H); g.fillRect(0, k * 32, W, 1.5); }
+    } else if (type === 2) {   // moquette
+      const hue = v, sat = 30 + (v % 35), base = 36 + L;
+      g.fillStyle = 'hsl(' + hue + ',' + sat + '%,' + base + '%)'; g.fillRect(0, 0, W, H);
+      for (let k = 0; k < 900; k++) { g.fillStyle = 'hsla(' + hue + ',' + sat + '%,' + (base + (R() * 24 - 12)) + '%,.6)'; g.fillRect(Math.floor(R() * W), Math.floor(R() * H), 2, 2); }
+    } else if (type === 3) {   // herbe
+      const hue = 95 + (v % 40), sat = 45 + (v % 25), base = 34 + L;
+      g.fillStyle = 'hsl(' + hue + ',' + sat + '%,' + base + '%)'; g.fillRect(0, 0, W, H);
+      for (let k = 0; k < 200; k++) { const x = R() * W, y = R() * H; g.strokeStyle = 'hsl(' + (hue + R() * 14 - 6) + ',' + sat + '%,' + (base + R() * 18 - 4) + '%)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + R() * 4 - 2, y - 4 - R() * 5); g.stroke(); }
+    } else if (type === 4) {   // damier
+      const hue = v, c1 = 'hsl(' + hue + ',55%,' + (30 + L) + '%)', c2 = 'hsl(' + ((hue + 30 * (1 + (v % 3))) % 360) + ',20%,' + (88 + L / 2) + '%)';
+      for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) { g.fillStyle = ((i + j) & 1) ? c1 : c2; g.fillRect(i * 32, j * 32, 32, 32); }
+    } else if (type === 5) {   // dalles de pierre
+      const hue = 200 + (v % 60) - 30, sat = 6 + (v % 12), base = 52 + L;
+      const rows = [[0, 64, 0], [64, 128, 1], [128, 192, 2]]; for (let r = 0; r < 2; r++) { let x = (r * 40) - 40; while (x < W) { const w = 60 + Math.floor(R() * 40); g.fillStyle = 'hsl(' + hue + ',' + sat + '%,' + (base + R() * 10 - 5) + '%)'; g.fillRect(x, r * 48, w, 48); g.fillStyle = 'rgba(40,40,40,.6)'; g.fillRect(x, r * 48, 2, 48); x += w; } g.fillStyle = 'rgba(40,40,40,.6)'; g.fillRect(0, r * 48, W, 2); }
+      for (let k = 0; k < 160; k++) { g.fillStyle = 'rgba(0,0,0,.08)'; g.fillRect(R() * W, R() * H, 2, 1); }
+    } else if (type === 6) {   // sable
+      const hue = 36 + (v % 14), base = 70 + L;
+      g.fillStyle = 'hsl(' + hue + ',50%,' + base + '%)'; g.fillRect(0, 0, W, H);
+      for (let k = 0; k < 500; k++) { g.fillStyle = 'hsla(' + hue + ',45%,' + (base + R() * 24 - 12) + '%,.7)'; g.fillRect(R() * W, R() * H, 1.5, 1.5); }
+    } else {   // beton
+      const base = 56 + L;
+      g.fillStyle = 'hsl(' + (200 + v % 40) + ',4%,' + base + '%)'; g.fillRect(0, 0, W, H);
+      for (let k = 0; k < 300; k++) { g.fillStyle = 'rgba(' + (R() < .5 ? '0,0,0' : '255,255,255') + ',' + (R() * .1) + ')'; g.fillRect(R() * W, R() * H, 2 + R() * 3, 2 + R() * 2); }
+      g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 0, 1, H); g.fillRect(0, 0, W, 1);
+    }
+    return fcache[key] = c.createPattern(cv, 'repeat');
+  }
   let seen = {}, got = {};
   try { seen = JSON.parse(localStorage.getItem('cx_maze_v') || '{}') || {}; got = JSON.parse(localStorage.getItem('cx_maze_o') || '{}') || {}; } catch (e) { }
   seen['0,0'] = 1;
@@ -1342,7 +1386,7 @@ const ROOMX = (function () {
     if (_g && _g.bottles) _g.bottles.length = 0; if (_g && _g.foods) _g.foods.length = 0;
     c.fillStyle = '#000'; fr(c, camX - 2, -TOPX, camX + viewW + 2, VIEW_H + 40);
     const ax = Math.max(camX - 2, x0), bx = Math.min(camX + viewW + 2, x1); if (bx <= ax) return;
-    c.fillStyle = '#fff'; fr(c, ax, -TOPX, bx, VIEW_H + 40); c.fillStyle = '#000'; fr(c, ax, wb - 2, bx, wb + 1);
+    c.fillStyle = '#fff'; fr(c, ax, -TOPX, bx, wb); const F = floorOf(rname(st.rx, st.ry)); c.fillStyle = floorPat(c, F.type, F.v, F.l); fr(c, ax, wb, bx, VIEW_H + 40); c.fillStyle = '#000'; fr(c, ax, wb - 2, bx, wb + 1);
     for (const d of DIRS) { const dx = x0 + SLOT[d]; if (I.doors[d]) door(c, dx, Math.abs(pxn - dx) < 90, rname(I.x + DVX[d], I.y + DVY[d])); }
     const it = itemHere(); if (it) { const ix = x0 + it.x, iy = 255 + Math.sin(performance.now() / 300) * 4; c.fillStyle = 'rgba(0,0,0,.3)'; ell(c, ix - 12, 292, ix + 12, 298); c.fillStyle = ITEMS[it.type][1]; c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.arc(ix, iy, 12, 0, 7); c.fill(); c.stroke(); c.fillStyle = '#000'; c.font = 'bold 11px sans-serif'; c.textAlign = 'center'; c.fillText('?', ix, iy + 4); }
   }
@@ -1350,7 +1394,7 @@ const ROOMX = (function () {
   function clearFoes(g) { g.enemies.length = 0; g.bullets.length = 0; }
   function enter(g, x, y, fromDir) { const I = info(x, y); st.rx = x; st.ry = y; st.t = I.theme; st.x0 = BASE; st.on = true; seen[I.k] = 1; save(); clearFoes(g); const p = g.player; p.x = st.x0 + SLOT[fromDir]; p.y = GROUND_TOP + 40; p.knockVx = 0; p.facing = 1; }
   return {
-    on: () => st.on, rname, doorX, themeOf, NAMES, st, info, spiral, DIRS, SLOT, ITEMS, got, edge,
+    on: () => st.on, rname, floorOf, FLOORS, doorX, themeOf, NAMES, st, info, spiral, DIRS, SLOT, ITEMS, got, edge,
     off() { st.on = true; st.start = true; st.rx = 0; st.ry = 0; st.t = 0; st.x0 = BASE; st.busy = false; st.rel = false; st.map = false; ov.style.display = 'none'; fade.style.opacity = '0'; refreshUi(); },
     drawDoors, roomBg,
     cam(cx, viewW) { if (!st.on) return cx; const x0 = st.x0, x1 = x0 + RW; if (viewW >= RW) return x0 + RW / 2 - viewW / 2; return Math.max(x0, Math.min(x1 - viewW, cx)); },
@@ -1488,7 +1532,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v173-portes';
+const VERSION = 'v174-portes';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
