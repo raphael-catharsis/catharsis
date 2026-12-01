@@ -1215,7 +1215,8 @@ function isRun() { return SPR.on || !!(keys.ShiftLeft || keys.ShiftRight); }
 function onlineOn() { try { return !!((typeof NET !== 'undefined' && NET.on) || (window.__mpOn && window.__mpOn())); } catch (e) { return false; } }
 const ROOMX = (function () {
   const S = 1800, RW = 5100, BLK = 1500, BASE = 1000000, NT = 5, DW = 64, DH = 104, EX = 120;
-  const st = { on: false, t: 0, from: 0, x0: 0, cd: 0, busy: false, rel: false, rx: 0, ry: 0, ent: 0, map: false };
+  const st = { on: true, t: 0, from: 0, x0: 0, cd: 0, busy: false, rel: false, rx: 0, ry: 0, ent: 0, map: false, start: true };
+  st.x0 = BASE;
   const fade = document.createElement('div'); fade.style.cssText = 'position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:7;transition:opacity .25s'; document.body.appendChild(fade);
   function h(i) { let x = (Math.imul(i, 374761393) + 668265263) | 0; x = Math.imul(x ^ (x >>> 13), 1274126177); return (x ^ (x >>> 16)) >>> 0; }
   function wlabel(i) { return i >= 0 ? String(i + 1) : '-' + (-i); }
@@ -1227,20 +1228,23 @@ const ROOMX = (function () {
   const ITEMS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(n => ['Objet ' + n, '#9fd6ee']);   // PLACEHOLDERS : la liste reelle sera fournie par Raphael
   function rname(x, y) { const k = spiral(x, y) - 1, g = Math.floor(k / 27), r = k % 27; return String(g) + (r ? String.fromCharCode(64 + r) : ''); }
   function spiral(x, y) { const k = Math.max(Math.abs(x), Math.abs(y)); if (!k) return 1; const m = (2 * k - 1) * (2 * k - 1); if (x === k && y > -k) return m + y + k; if (y === k) return m + 2 * k + (k - x); if (x === -k) return m + 4 * k + (k - y); return m + 6 * k + x + k; }
-  function isEntry(x, y) { return y === 0 && mod(x, 3) === 0; }
+  function isEntry(x, y) { return false; }
+  function near0(x, y) { return Math.abs(x) + Math.abs(y) <= 1; }
   function edge(x, y, d) {
     let kx = x, ky = y, ax = 'h';
     if (d === 'E') { } else if (d === 'O') kx = x - 1; else { ax = 'v'; if (d === 'N') ky = y - 1; }
-    if (isEntry(kx, ky)) { if (ax === 'v') return false; return true; }   // entree : pas de porte vers le sud, toujours une porte vers l'est
+    const bx2 = kx + (ax === 'h' ? 1 : 0), by2 = ky + (ax === 'v' ? 1 : 0);
+    if ((kx === 0 && ky === 0) || (bx2 === 0 && by2 === 0)) return true;   // la salle 0 a ses 4 portes
     return hs(kx + ',' + ky + ',' + ax) % 100 < 64;
   }
   function info(x, y) {
     const k = x + ',' + y, doors = {}; for (const d of DIRS) doors[d] = edge(x, y, d);
-    const hi = hs(k + 'i'), item = (hi % 100 < 24 && !isEntry(x, y)) ? { type: hs(k + 't') % ITEMS.length, x: [1050, 2550, 4050][hi % 3] } : null;
+    const hi = hs(k + 'i'), item = (hi % 100 < 24 && !(x === 0 && y === 0)) ? { type: hs(k + 't') % ITEMS.length, x: [1050, 2550, 4050][hi % 3] } : null;
     return { x, y, k, n: spiral(x, y), theme: hs(k + 'd') % NT, hue: hs(k + 'h') % 360, doors, item, entry: isEntry(x, y) };
   }
   let seen = {}, got = {};
   try { seen = JSON.parse(localStorage.getItem('cx_maze_v') || '{}') || {}; got = JSON.parse(localStorage.getItem('cx_maze_o') || '{}') || {}; } catch (e) { }
+  seen['0,0'] = 1;
   function save() { try { localStorage.setItem('cx_maze_v', JSON.stringify(seen)); localStorage.setItem('cx_maze_o', JSON.stringify(got)); } catch (e) { } }
   function nTypes() { const t = {}; for (const k in got) t[got[k]] = 1; return Object.keys(t).length; }
   function doorX(i) { return i * S + 450 + (h(i) % 241) - 120; }
@@ -1319,7 +1323,7 @@ const ROOMX = (function () {
       if (got[I.k] !== undefined) { c.fillStyle = ITEMS[got[I.k]][1]; c.beginPath(); c.arc(px + 15, py - 13, 5, 0, 7); c.fill(); c.strokeStyle = '#000'; c.lineWidth = 1; c.stroke(); }
     }
     side.innerHTML = ''; const t = document.createElement('div'); t.style.cssText = 'margin-bottom:8px;font-size:14px'; t.textContent = 'CARTE \u00B7 salle ' + rname(st.rx, st.ry); side.appendChild(t);
-    side.appendChild(mkb('FERMER', closeMap)); side.appendChild(mkb('SORTIR AU MONDE', () => { closeMap(); toWorld(); }));
+    side.appendChild(mkb('FERMER', closeMap)); 
     const o = document.createElement('div'); o.style.cssText = 'margin-top:6px;line-height:1.5'; o.textContent = 'OBJETS ' + nTypes() + '/' + ITEMS.length; side.appendChild(o);
     const tt = {}; for (const k in got) tt[got[k]] = (tt[got[k]] || 0) + 1;
     ITEMS.forEach((it, i) => { const r = document.createElement('div'); r.style.cssText = 'font-weight:normal;font-size:12px'; r.textContent = (tt[i] ? '\u25CF ' + it[0] + (tt[i] > 1 ? ' x' + tt[i] : '') : '\u25CB ???'); if (tt[i]) r.style.color = '#fff'; else r.style.color = '#778'; side.appendChild(r); });
@@ -1338,36 +1342,32 @@ const ROOMX = (function () {
     c.fillStyle = '#000'; fr(c, camX - 2, -TOPX, camX + viewW + 2, VIEW_H + 40);
     const ax = Math.max(camX - 2, x0), bx = Math.min(camX + viewW + 2, x1); if (bx <= ax) return;
     c.fillStyle = '#fff'; fr(c, ax, -TOPX, bx, VIEW_H + 40); c.fillStyle = '#000'; fr(c, ax, wb - 2, bx, wb + 1);
-    for (const d of DIRS) { const dx = x0 + SLOT[d]; if (d === 'S' && I.entry) { door(c, dx, Math.abs(pxn - dx) < 90, 'MONDE'); continue; } if (I.doors[d]) door(c, dx, Math.abs(pxn - dx) < 90, d + ' ' + rname(I.x + DVX[d], I.y + DVY[d])); }
+    for (const d of DIRS) { const dx = x0 + SLOT[d]; if (I.doors[d]) door(c, dx, Math.abs(pxn - dx) < 90, d + ' ' + rname(I.x + DVX[d], I.y + DVY[d])); }
     const it = itemHere(); if (it) { const ix = x0 + it.x, iy = 255 + Math.sin(performance.now() / 300) * 4; c.fillStyle = 'rgba(0,0,0,.3)'; ell(c, ix - 12, 292, ix + 12, 298); c.fillStyle = ITEMS[it.type][1]; c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.arc(ix, iy, 12, 0, 7); c.fill(); c.stroke(); c.fillStyle = '#000'; c.font = 'bold 11px sans-serif'; c.textAlign = 'center'; c.fillText('?', ix, iy + 4); }
   }
   function go(g, fn) { st.busy = true; fade.style.opacity = '1'; setTimeout(() => { try { fn(); } catch (e) { } fade.style.opacity = '0'; st.busy = false; st.cd = 0.8; st.rel = true; }, 270); }
   function clearFoes(g) { g.enemies.length = 0; g.bullets.length = 0; }
-  function enter(g, x, y, fromDir) { const I = info(x, y); st.rx = x; st.ry = y; st.t = I.theme; st.x0 = BASE + st.t * 6000; st.on = true; seen[I.k] = 1; save(); clearFoes(g); const p = g.player; p.x = st.x0 + SLOT[fromDir]; p.y = GROUND_TOP + 40; p.knockVx = 0; p.facing = 1; }
-  function toWorld() { if (!_g || !st.on) return; const g = _g; go(g, () => { st.on = false; clearFoes(g); g.player.x = st.from; g.player.y = GROUND_TOP + 40; g.player.knockVx = 0; }); }
+  function enter(g, x, y, fromDir) { const I = info(x, y); st.rx = x; st.ry = y; st.t = I.theme; st.x0 = BASE; st.on = true; seen[I.k] = 1; save(); clearFoes(g); const p = g.player; p.x = st.x0 + SLOT[fromDir]; p.y = GROUND_TOP + 40; p.knockVx = 0; p.facing = 1; }
   return {
     on: () => st.on, rname, doorX, themeOf, NAMES, st, info, spiral, DIRS, SLOT, ITEMS, got, edge,
-    off() { st.on = false; st.busy = false; st.rel = false; st.map = false; ov.style.display = 'none'; fade.style.opacity = '0'; refreshUi(); },
+    off() { st.on = true; st.start = true; st.rx = 0; st.ry = 0; st.t = 0; st.x0 = BASE; st.busy = false; st.rel = false; st.map = false; ov.style.display = 'none'; fade.style.opacity = '0'; refreshUi(); },
     drawDoors, roomBg,
     cam(cx, viewW) { if (!st.on) return cx; const x0 = st.x0, x1 = x0 + RW; if (viewW >= RW) return x0 + RW / 2 - viewW / 2; return Math.max(x0, Math.min(x1 - viewW, cx)); },
     tick(g, dt) {
       if (st.cd > 0) st.cd -= dt;
       const p = g.player; _g = g; refreshUi(); if (st.on) { if (g.bottles) g.bottles.length = 0; if (g.foods) g.foods.length = 0; }
-      if (st.on && (onlineOn() || g.gameOver)) { if (!g.gameOver) { p.x = st.from; p.y = GROUND_TOP + 40; p.knockVx = 0; } this.off(); return; }
+      if (st.start) { st.start = false; p.x = st.x0 + 900; p.y = 300; p.knockVx = 0; seen['0,0'] = 1; save(); }
+      if (onlineOn() && (st.rx || st.ry)) { st.rx = 0; st.ry = 0; st.x0 = BASE; p.x = st.x0 + 900; p.y = 300; p.knockVx = 0; }
       if (st.on) {
         p.x = Math.max(st.x0 + 30, Math.min(st.x0 + RW - 30, p.x));
         const it = itemHere(); if (it && !st.busy && Math.abs(p.x - (st.x0 + it.x)) < 34 && Math.abs(p.y - 262) < 60) { const I = info(st.rx, st.ry); got[I.k] = it.type; save(); say('Objet trouve : ' + ITEMS[it.type][0] + ' (' + nTypes() + '/' + ITEMS.length + ')'); }
       }
       if (st.rel) { if (!g.up) st.rel = false; return; }
       if (st.busy || st.map || title || g.gameOver || onlineOn() || p.dead() || p.inAir() || st.cd > 0 || !g.up || p.y > GROUND_TOP + 3) return;
-      if (!st.on) {
-        const i0 = Math.round((p.x - 450) / S);
-        for (let i = i0 - 1; i <= i0 + 1; i++) if (Math.abs(p.x - doorX(i)) <= DW / 2 + 4) { go(g, () => { st.from = doorX(i); st.ent = i; enter(g, 3 * i, 0, 'S'); }); return; }
-      } else {
+      {
         const I = info(st.rx, st.ry);
         for (const d of DIRS) {
           if (Math.abs(p.x - (st.x0 + SLOT[d])) > DW / 2 + 4) continue;
-          if (d === 'S' && I.entry) { toWorld(); return; }
           if (I.doors[d]) { go(g, () => enter(g, I.x + DVX[d], I.y + DVY[d], OPP[d])); return; }
         }
       }
@@ -1487,7 +1487,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v171-portes';
+const VERSION = 'v172-portes';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
