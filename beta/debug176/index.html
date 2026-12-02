@@ -7,14 +7,14 @@ S.removeItem=function(k){return mine(this)?R.call(this,P+k):R.call(this,k)};
 S.key=function(i){return mine(this)?(ks()[i]===undefined?null:ks()[i]):K.call(this,i)};
 Object.defineProperty(S,'length',{get:function(){return mine(this)?ks().length:LG.call(this)},configurable:true});
 }catch(e){}
-if(/[?&]debug=1(&|$)/.test(location.search)){var errs=0,ft=[],worst=0,slow=0,last=performance.now(),t0=last;
+if(/[?&]debug=1(&|$)/.test(location.search)){var sl=[],errs=0,ft=[],worst=0,slow=0,last=performance.now(),t0=last;
 window.addEventListener('error',function(){errs++});window.addEventListener('unhandledrejection',function(){errs++});
-function loop(t){var d=t-last;last=t;if(d<1000){ft.push(d);if(ft.length>600)ft.shift();if(d>worst)worst=d;if(d>50)slow++}requestAnimationFrame(loop)}
+function loop(t){var d=t-last;last=t;if(d<1000){ft.push(d);if(ft.length>600)ft.shift();if(d>worst)worst=d;if(d>50){slow++;if(sl.length<8)sl.push(Math.round((t-t0)/1000)+'s='+Math.round(d)+'ms')}}requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
 function mk(){var d=document.createElement('div');d.id='dbgbox';d.style.cssText='position:fixed;left:4px;bottom:4px;z-index:2147483647;pointer-events:none;font:11px/1.3 monospace;color:#fff;background:rgba(0,0,0,.7);padding:3px 5px;border-radius:3px;white-space:pre';document.body.appendChild(d);
 setInterval(function(){var n=ft.length;if(n<10){d.textContent='debug...';return}var s=ft.slice().sort(function(a,b){return a-b}),sum=0,i;for(i=0;i<n;i++)sum+=s[i];var avg=sum/n,w=s.slice(Math.floor(n*.99)),wa=0;for(i=0;i<w.length;i++)wa+=w[i];wa/=w.length;
 var h=performance.memory?Math.round(performance.memory.usedJSHeapSize/1048576)+' Mo':'n/a';
-d.textContent='FPS '+(1000/avg).toFixed(0)+'  1%bas '+(1000/wa).toFixed(0)+'  pire '+worst.toFixed(0)+'ms\n>50ms: '+slow+'  heap '+h+'  err '+errs+'  '+Math.round((performance.now()-t0)/1000)+'s'},500)}
+d.textContent='FPS '+(1000/avg).toFixed(0)+'  1%bas '+(1000/wa).toFixed(0)+'  pire '+worst.toFixed(0)+'ms\n>50ms: '+slow+'  heap '+h+'  err '+errs+'  '+Math.round((performance.now()-t0)/1000)+'s'+(sl.length?'\nlents: '+sl.join(' '):'')},500)}
 if(document.body)mk();else document.addEventListener('DOMContentLoaded',mk)}})();</script>
 <meta charset="utf-8"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><script>window.goatcounter={allow_local:location.protocol==='file:'}</script><meta name="robots" content="noindex"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="ZZzzz"><meta name="theme-color" content="#000000"><link rel="manifest" href="../manifest.webmanifest"><link rel="apple-touch-icon" href="../icon-180.png"><script>try{if(navigator.standalone||matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches){var vm=document.querySelector('meta[name=viewport]');if(vm)vm.setAttribute('content','width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no');}}catch(e){}</script><title>Catharsis Sandbox</title>
 <style>html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;font-family:sans-serif}
@@ -1551,7 +1551,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v176-dbg1';
+const VERSION = 'v176-dbg2';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
