@@ -7,7 +7,7 @@ S.removeItem=function(k){return mine(this)?R.call(this,P+k):R.call(this,k)};
 S.key=function(i){return mine(this)?(ks()[i]===undefined?null:ks()[i]):K.call(this,i)};
 Object.defineProperty(S,'length',{get:function(){return mine(this)?ks().length:LG.call(this)},configurable:true});
 }catch(e){}
-})();</script><style>#topbar,#wallbtn,#netBtn,#pmBtn,#fbBtn,#fs,#plc,#mapBtn{display:none!important}div[style*="34vw"]{display:none!important}#runBtn,#spBtn,#peeBtn,#brBtn,#vomBtn{opacity:0!important}</style><meta charset="utf-8"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><script>window.goatcounter={allow_local:location.protocol==='file:'}</script><meta name="robots" content="noindex"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="ZZzzz"><meta name="theme-color" content="#000000"><link rel="manifest" href="../manifest.webmanifest"><link rel="apple-touch-icon" href="../icon-180.png"><script>try{if(navigator.standalone||matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches){var vm=document.querySelector('meta[name=viewport]');if(vm)vm.setAttribute('content','width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no');}}catch(e){}</script><title>Catharsis Sandbox</title>
+})();</script><style>#topbar,#wallbtn,#netBtn,#pmBtn,#fbBtn,#fs,#plc,#mapBtn{display:none!important}div[style*="34vw"]{display:none!important}#runBtn,#spBtn,#peeBtn,#brBtn,#vomBtn{opacity:0!important}</style><meta charset="utf-8"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><script>window.goatcounter={allow_local:location.protocol==='file:'}</script><meta name="robots" content="noindex"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="ZZzzz"><meta name="theme-color" content="#000000"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="../icon-180.png"><script>try{if(navigator.standalone||matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches){var vm=document.querySelector('meta[name=viewport]');if(vm)vm.setAttribute('content','width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no');}}catch(e){}</script><title>Catharsis Sandbox</title>
 <style>html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;font-family:sans-serif}
 #vid{position:fixed;inset:0;z-index:0}#vid iframe{width:100%;height:100%;border:0;pointer-events:none}
 #cv{position:fixed;inset:0;z-index:1;touch-action:none}
@@ -1542,7 +1542,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v179-vertical';
+const VERSION = 'v181-vertical';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -1937,6 +1937,7 @@ function frame0(now) {
   if (toastT > 0) { toastT -= dt; pixText(c, toastMsg, W / 2, H * .85, H * .04, '#FFE04A', 'center'); }
   if (title) {
     c.fillStyle = 'rgba(0,0,0,.8)'; fr(c, 0, 0, W, H); drawMetalTitle(c, W, H);
+    { const fs = Math.min(W * 0.34, H * 0.16); c.save(); c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.font = '900 ' + fs + 'px Arial,Helvetica,sans-serif'; c.lineWidth = fs * 0.08; c.strokeStyle = '#a00014'; c.fillStyle = '#fff'; c.strokeText('+18', W / 2, H * 0.13 + fs * 0.35); c.fillText('+18', W / 2, H * 0.13 + fs * 0.35); const f2 = fs * 0.42; c.font = '900 ' + f2 + 'px Arial,Helvetica,sans-serif'; c.lineWidth = f2 * 0.1; c.strokeText('GAME', W / 2, H * 0.13 + fs * 0.35 + f2 * 1.15); c.fillText('GAME', W / 2, H * 0.13 + fs * 0.35 + f2 * 1.15); c.restore(); }   // v180 : avertissement d'age (ecran titre)
     if (Math.floor(now / 500) % 2 === 0) pixText(c, (typeof MM !== 'undefined' && MM.tapped) ? 'TOUCHE POUR JOUER' : "TOUCHE L'ECRAN", W / 2, H * .65, H * .05, '#fff', 'center');
   }
 }
@@ -1957,7 +1958,14 @@ requestAnimationFrame(frame);
 window.__cath = { game, R, errors: [] };
 
 // paysage : plein ecran + verrouillage de l'orientation quand le navigateur le permet (sinon l'ecran "tourne ton telephone" s'affiche)
-function goLandscape() {
+function goLandscape() {   // v180 (vertical) : plein ecran au toucher, repli propre si refuse ou indisponible
+  try {
+    const de = document.documentElement;
+    if (!document.fullscreenElement && de.requestFullscreen) {
+      const p = de.requestFullscreen({ navigationUI: 'hide' });
+      if (p && p.then) p.then(() => { try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('portrait').catch(() => { }); } catch (e) { } try { resize(); } catch (e) { } }).catch(() => { });
+    }
+  } catch (x) { }
   return;
   try {
     const de = document.documentElement;
