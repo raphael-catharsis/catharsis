@@ -1228,7 +1228,7 @@ const ROOMX = (function () {
   const SLOT = { O: 300, N: 1800, E: 3300, S: 4800 };
   const ITEMS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(n => ['Objet ' + n, '#9fd6ee']);   // PLACEHOLDERS : la liste reelle sera fournie par Raphael
   function rname(x, y) { return String(spiral(x, y) - 1); }   // 0 au centre, puis 1, 2, 3... en s'eloignant (numero fixe par position)
-  function spiral(x, y) { const k = Math.max(Math.abs(x), Math.abs(y)); if (!k) return 1; const m = (2 * k - 1) * (2 * k - 1); if (x === k && y > -k) return m + y + k; if (y === k) return m + 2 * k + (k - x); if (x === -k) return m + 4 * k + (k - y); return m + 6 * k + x + k; }
+  function spiral(x, y) { const d = Math.abs(x) + Math.abs(y); if (!d) return 1; let i; if (x < 0 && y <= 0) i = -y; else if (x >= 0 && y < 0) i = d + x; else if (x > 0 && y >= 0) i = 2 * d + y; else i = 3 * d - x; return 2 * d * (d - 1) + 1 + i + 1; }   // anneaux autour de 0 : 1,2,3,4 (portes de la salle 0, de gauche a droite), puis 5 a 12, puis 13 a 24... dans le sens des aiguilles d'une montre depuis la gauche
   function isEntry(x, y) { return false; }
   function near0(x, y) { return Math.abs(x) + Math.abs(y) <= 1; }
   function edge(x, y, d) {
@@ -1533,7 +1533,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v176-portes';
+const VERSION = 'v177-portes';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
