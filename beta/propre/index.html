@@ -453,7 +453,7 @@ class Game {
     for (let i = this.enemies.length - 1; i >= 0; i--) { const e = this.enemies[i]; if (e.dead()) { this.enemies.splice(i, 1); if (!e.exploded) { e.corpseAlpha = 1; this.corpses.push(e); } } else if (Math.abs(e.x - this.player.x) > 1100 && !(this.player2 && Math.abs(e.x - this.player2.x) <= 1100)) this.enemies.splice(i, 1); }
     for (let i = this.corpses.length - 1; i >= 0; i--) if (this.corpses.length - i > Math.max(30, 150 * PERF.q)) { const cp = this.corpses[i]; cp.corpseAlpha -= dt * 0.8; if (cp.corpseAlpha <= 0) this.corpses.splice(i, 1); }
     this.updateDrops(dt);
-    if (!ROOMX.on()) this.spawnTick(dt);
+    if (!ROOMX.on() || window.CLEAN) this.spawnTick(dt);
     if (this.player.dead() && typeof NET !== 'undefined' && NET.on && NET.role === 'host' && NET.slots.length) { const q = this.player; q.respT = (q.respT > 0 ? q.respT : 5) - dt; if (q.respT <= 0) { q.hp = C.PLAYER_HP; q.respT = -1; q.pvpBy = null; q.hurtTimer = 1.5; q.x = (NET.slots[0] && NET.slots[0].p ? NET.slots[0].p.x : q.x) - 60; q.z = 0; q.vz = 0; } return; }
     if (this.player.dead()) {
       this.streak = 0; this.streakTier = 0;
@@ -465,7 +465,7 @@ class Game {
     const target = Math.min(28, 1 + Math.floor(lv * 1.1)); this.spawnTimer -= dt;
     if (this.enemies.length < target && this.spawnTimer <= 0) {
       this.spawnTimer = Math.max(0.25, 0.9 / (1 + lv * 0.12));
-      const x = rnd() < 0.5 ? p.x + 450 + ri(250) : p.x - 450 - ri(250);
+      let x = rnd() < 0.5 ? p.x + 450 + ri(250) : p.x - 450 - ri(250); if (ROOMX.on()) x = Math.max(ROOMX.st.x0 + 80, Math.min(ROOMX.st.x0 + ROOMX.rw - 80, x));
       { const ne = new Fighter(x, GROUND_TOP + rnd() * (GROUND_BOTTOM - GROUND_TOP), C.ENEMY_HP, true); const r0 = rnd(); const fs0 = this.fleeShare === undefined ? 0.35 : this.fleeShare; ne.pers = r0 < fs0 ? 0 : rnd() < Math.min(0.92, 0.55 * (this.aggr || 1)) ? 1 : 2; ne.mood = 'wander'; ne.wt = 0; ne.wvx = 0; ne.wvy = 0; ne.stagT = 0; ne.fearT = 0; ne.stomp = rnd() < 0.5; ne.chaosT = 2 + rnd() * 2; this.enemies.push(ne);
       if (rnd() < 0.3) { const gn = 1 + ri(2); for (let q = 0; q < gn; q++) { const nz = new Fighter(x + (q + 1) * (28 + ri(20)) * (rnd() < 0.5 ? -1 : 1), clamp(ne.y + (rnd() - 0.5) * 30, GROUND_TOP, GROUND_BOTTOM), C.ENEMY_HP, true); nz.pers = rnd() < 0.5 ? 0 : 2; nz.mood = 'wander'; nz.wt = 0; nz.wvx = 0; nz.wvy = 0; nz.stagT = 0; nz.fearT = 0; nz.stomp = rnd() < 0.5; nz.chaosT = 2 + rnd() * 2; nz.talk = true; nz.talkT = rnd() * 3; this.enemies.push(nz); } ne.talk = true; ne.talkT = 1; } }
     }
@@ -1221,7 +1221,7 @@ function isRun() { return SPR.on || !!(keys.ShiftLeft || keys.ShiftRight); }
   b.style.cssText = 'position:fixed;right:calc(2.6vw + 196px);bottom:24%;z-index:5;width:86px;height:46px;font:bold 13px sans-serif;color:#fff;border:2px solid #fff;border-radius:12px;background:rgba(0,110,125,.9);touch-action:none;padding:0';
   document.body.appendChild(b); b.addEventListener('contextmenu', e => e.preventDefault());
 })();
-window.__dist = p => (window.ROOMX && ROOMX.on()) ? 0 : p.x - 200;   // distance parcourue : les salles sont a x=1 000 000, ne doivent pas fausser chaos/vitesse/XP
+window.__dist = p => (window.ROOMX && ROOMX.on()) ? (window.CLEAN ? 1500 * (Math.abs(ROOMX.st.rx) + Math.abs(ROOMX.st.ry)) + 0.4 * Math.max(0, p.x - ROOMX.st.x0) : 0) : p.x - 200;   // distance parcourue : les salles sont a x=1 000 000, ne doivent pas fausser chaos/vitesse/XP
 function onlineOn() { try { return !!((typeof NET !== 'undefined' && NET.on) || (window.__mpOn && window.__mpOn())); } catch (e) { return false; } }
 const ROOMX = (function () {
   const S = 1800, RW = 5100, BLK = 1500, BASE = 1000000, NT = 5, DW = 64, DH = 104, EX = 120;
@@ -1403,7 +1403,7 @@ const ROOMX = (function () {
   function clearFoes(g) { g.enemies.length = 0; g.bullets.length = 0; }
   function enter(g, x, y, fromDir) { const I = info(x, y); st.rx = x; st.ry = y; st.t = I.theme; st.x0 = BASE; st.on = true; seen[I.k] = 1; save(); clearFoes(g); const p = g.player; p.x = st.x0 + SLOT[fromDir]; p.y = GROUND_TOP + 40; p.knockVx = 0; p.facing = 1; }
   return {
-    on: () => st.on, rname, floorOf, FLOORS, doorX, themeOf, NAMES, st, info, spiral, DIRS, SLOT, ITEMS, got, edge,
+    on: () => st.on, rw: RW, rname, floorOf, FLOORS, doorX, themeOf, NAMES, st, info, spiral, DIRS, SLOT, ITEMS, got, edge,
     off() { st.on = true; st.start = true; st.rx = 0; st.ry = 0; st.t = 0; st.x0 = BASE; st.busy = false; st.rel = false; st.map = false; ov.style.display = 'none'; fade.style.opacity = '0'; refreshUi(); },
     drawDoors, roomBg,
     cam(cx, viewW) { if (!st.on) return cx; const x0 = st.x0, x1 = x0 + RW; if (viewW >= RW) return x0 + RW / 2 - viewW / 2; return Math.max(x0, Math.min(x1 - viewW, cx)); },
@@ -1414,7 +1414,7 @@ const ROOMX = (function () {
       if (st.start) { st.start = false; p.x = st.x0 + 900; p.y = 300; p.knockVx = 0; seen['0,0'] = 1; save(); }
       if (onlineOn() && (st.rx || st.ry)) { st.rx = 0; st.ry = 0; st.x0 = BASE; p.x = st.x0 + 900; p.y = 300; p.knockVx = 0; }
       if (st.on) {
-        p.x = Math.max(st.x0 + 30, Math.min(st.x0 + RW - 30, p.x));
+        p.x = Math.max(st.x0 + 30, Math.min(st.x0 + RW - 30, p.x)); for (const e of g.enemies) e.x = Math.max(st.x0 + 30, Math.min(st.x0 + RW - 30, e.x));
         const it = itemHere(); if (it && !st.busy && Math.abs(p.x - (st.x0 + it.x)) < 34 && Math.abs(p.y - 262) < 60) { const I = info(st.rx, st.ry); got[I.k] = it.type; save(); say('Objet trouve : ' + ITEMS[it.type][0] + ' (' + nTypes() + '/' + ITEMS.length + ')'); }
       }
       if (st.rel) { if (!g.up) st.rel = false; return; }
@@ -1466,7 +1466,7 @@ function drawWorld(c, g, camX, viewW) {
     for (const f of vis) if (f.say.sh) { const r = rc(f); rects.push(r); }
     vis.filter(f => !f.say.sh).sort((a, b) => (b.say.qw || 0) - (a.say.qw || 0)).forEach(f => { const r = rc(f); if (!hit(r)) { f.say.sh = true; f.say.q = false; rects.push(r); } else f.say.q = true; });
     c.restore();
-    for (const f of vis) if (f.say.sh) drawBubble(c, f);
+    for (const f of vis) if (f.say.sh && !window.CLEAN) drawBubble(c, f);
   }
   for (const d of g.drops) {
     if (d.r >= 5) { c.fillStyle = d.color ? col(d.color) : th('#8A0010'); fr(c, d.x - d.r * .7, d.y - d.z - d.r * .7, d.x + d.r * .7, d.y - d.z + d.r * .7); continue; }
@@ -1542,7 +1542,7 @@ function drawBubble(c, f) {
   c.fillStyle = '#000'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, x, by + h / 2 + 1); c.restore();
 }
 
-const VERSION = 'v177-propre';
+const VERSION = 'v178-propre';
 /* ===================== INTERFACE, ENTREES, BOUCLE ===================== */
 const store = { get(k, d) { try { const v = localStorage.getItem('cath_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('cath_' + k, JSON.stringify(v)); } catch (e) { } } };
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), panel = document.getElementById('panel'), pbox = document.getElementById('pbox');
@@ -4435,7 +4435,7 @@ const GLB = { url: 'https://catharsis-jeu-default-rtdb.firebaseio.com', best: nu
     dwp(c, g, camX, viewW);
     try {
       if (title) { NM.rect = null; return; }
-      const p = g.player; if (p && !p.exploded && !g.gameOver) bubble(c, p, NM.me); else NM.rect = null;
+      const p = g.player; if (p && !p.exploded && !g.gameOver && !window.CLEAN) bubble(c, p, NM.me); else NM.rect = null;
       if (typeof NET !== 'undefined' && NET.on) {
         const COL = { J1: '#fff', J2: '#4FE0FF', J3: '#7CFF6B', J4: '#FF7CE0' }, lst = [];
         if (g.player2) lst.push([g.player2, NET.role === 'host' ? 'J2' : 'J1']);
